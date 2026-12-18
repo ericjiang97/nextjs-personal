@@ -68,6 +68,10 @@ const nextConfig: NextConfig = {
         source: '/photos/private/:path*',
         headers: PRIVATE_ALBUM_HEADERS,
       },
+      {
+        source: '/api/photos/admin/:path*',
+        headers: PRIVATE_ALBUM_HEADERS,
+      },
     ]
   },
 }
