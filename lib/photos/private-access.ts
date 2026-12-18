@@ -215,7 +215,7 @@ export async function getCurrentProtectedAlbum(
   return { album, release }
 }
 
-function extractSingleCookie(
+export function extractSingleCookie(
   cookieHeader: string | null,
   name: string
 ): string | null {

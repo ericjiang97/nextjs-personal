@@ -1,13 +1,16 @@
+import { randomBytes } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { Readable } from 'node:stream'
 import {
   BlobNotFoundError,
+  del as blobDel,
   get as blobGet,
   head as blobHead,
   put as blobPut,
 } from '@vercel/blob'
+import { generateClientTokenFromReadWriteToken } from '@vercel/blob/client'
 import type { PhotoVariant } from './types'
 
 export type StorageBucket = 'public' | 'private'
@@ -39,6 +42,7 @@ export interface PhotoStorage {
   /** Base URL for publicly addressed media, e.g. `https://<id>.public.blob.vercel-storage.com` or `/photos/media`. */
   publicMediaBaseUrl(): string
   readText(bucket: StorageBucket, key: string): Promise<string | null>
+  readBuffer(bucket: StorageBucket, key: string): Promise<Buffer | null>
   head(bucket: StorageBucket, key: string): Promise<StoredObjectHead | null>
   openStream(
     bucket: StorageBucket,
@@ -46,6 +50,26 @@ export interface PhotoStorage {
     range?: ByteRange
   ): Promise<StoredObjectStream | null>
   writeJson(bucket: StorageBucket, key: string, value: unknown): Promise<void>
+  writeBuffer(
+    bucket: StorageBucket,
+    key: string,
+    body: Buffer | Uint8Array,
+    options: {
+      contentType: string
+      cacheControlMaxAge?: number
+      allowOverwrite?: boolean
+      multipart?: boolean
+    }
+  ): Promise<void>
+  deleteObject(bucket: StorageBucket, key: string): Promise<void>
+  createPrivateUploadToken?(
+    key: string,
+    options: {
+      contentType: string
+      maxBytes: number
+      validUntilMs: number
+    }
+  ): Promise<string>
 }
 
 export function variantContentType(variant: PhotoVariant | string): string {
@@ -64,7 +88,7 @@ function normalizeKey(key: string): string {
   return cleaned
 }
 
-function resolveLocalDir(): string {
+export function resolveLocalDir(): string {
   const custom = process.env.PHOTOS_LOCAL_DIR?.trim()
   return custom ? path.resolve(custom) : path.resolve(process.cwd(), '.photos-data')
 }
@@ -102,6 +126,14 @@ function createLocalStorage(rootDir: string): PhotoStorage {
     async readText(bucket, key) {
       try {
         return await readFile(resolveFile(bucket, key), 'utf8')
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') return null
+        throw err
+      }
+    },
+    async readBuffer(bucket, key) {
+      try {
+        return await readFile(resolveFile(bucket, key))
       } catch (err) {
         if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') return null
         throw err
@@ -147,7 +179,22 @@ function createLocalStorage(rootDir: string): PhotoStorage {
     async writeJson(bucket, key, value) {
       const filePath = resolveFile(bucket, key)
       await mkdir(path.dirname(filePath), { recursive: true })
-      await writeFile(filePath, JSON.stringify(value, null, 2), 'utf8')
+      const tmp = `${filePath}.${randomBytes(6).toString('hex')}.tmp`
+      await writeFile(tmp, `${JSON.stringify(value, null, 2)}\n`, 'utf8')
+      await rename(tmp, filePath)
+    },
+    async writeBuffer(bucket, key, body) {
+      const filePath = resolveFile(bucket, key)
+      await mkdir(path.dirname(filePath), { recursive: true })
+      await writeFile(filePath, body)
+    },
+    async deleteObject(bucket, key) {
+      try {
+        await rm(resolveFile(bucket, key), { force: true })
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') return
+        throw err
+      }
     },
   }
 }
@@ -162,6 +209,10 @@ function isNotFoundError(err: unknown): boolean {
 
 async function readStreamToText(stream: ReadableStream<Uint8Array>): Promise<string> {
   return new Response(stream).text()
+}
+
+async function readStreamToBuffer(stream: ReadableStream<Uint8Array>): Promise<Buffer> {
+  return Buffer.from(await new Response(stream).arrayBuffer())
 }
 
 function createVercelBlobStorage(options: {
@@ -206,13 +257,44 @@ function createVercelBlobStorage(options: {
       if (!privateToken) {
         throw new Error('Private photo store is not configured')
       }
-      const result = await blobGet(safeKey, {
-        access: 'private',
-        token: privateToken,
-        useCache: false,
-      })
-      if (!result || result.statusCode !== 200) return null
-      return readStreamToText(result.stream)
+      try {
+        const result = await blobGet(safeKey, {
+          access: 'private',
+          token: privateToken,
+          useCache: false,
+        })
+        if (!result || result.statusCode !== 200) return null
+        return readStreamToText(result.stream)
+      } catch (err) {
+        if (isNotFoundError(err)) return null
+        throw err
+      }
+    },
+
+    async readBuffer(bucket, key) {
+      const safeKey = normalizeKey(key)
+      const token = bucket === 'public' ? publicToken : privateToken
+      if (!token) {
+        if (bucket === 'public' && publicBaseUrl) {
+          const res = await fetch(`${publicBaseUrl}/${safeKey}`, { cache: 'no-store' })
+          if (res.status === 404) return null
+          if (!res.ok) throw new Error(`Failed to fetch public blob ${safeKey}: ${res.status}`)
+          return Buffer.from(await res.arrayBuffer())
+        }
+        return null
+      }
+      try {
+        const result = await blobGet(safeKey, {
+          access: bucket,
+          token,
+          useCache: false,
+        })
+        if (!result || result.statusCode !== 200) return null
+        return readStreamToBuffer(result.stream)
+      } catch (err) {
+        if (isNotFoundError(err)) return null
+        throw err
+      }
     },
 
     async head(bucket, key) {
@@ -290,6 +372,51 @@ function createVercelBlobStorage(options: {
         cacheControlMaxAge: 0,
       })
     },
+
+    async writeBuffer(bucket, key, body, opts) {
+      const safeKey = normalizeKey(key)
+      const token = bucket === 'public' ? publicToken : privateToken
+      if (!token) {
+        throw new Error(`Missing Vercel Blob token for ${bucket} store`)
+      }
+      await blobPut(safeKey, Buffer.from(body), {
+        access: bucket,
+        token,
+        addRandomSuffix: false,
+        allowOverwrite: opts.allowOverwrite ?? true,
+        contentType: opts.contentType,
+        cacheControlMaxAge: opts.cacheControlMaxAge ?? 0,
+        multipart: opts.multipart,
+      })
+    },
+
+    async deleteObject(bucket, key) {
+      const safeKey = normalizeKey(key)
+      const token = bucket === 'public' ? publicToken : privateToken
+      if (!token) return
+      try {
+        await blobDel(safeKey, { token })
+      } catch (err) {
+        if (isNotFoundError(err)) return
+        throw err
+      }
+    },
+
+    async createPrivateUploadToken(key, opts) {
+      const safeKey = normalizeKey(key)
+      if (!privateToken) {
+        throw new Error('Missing Vercel Blob token for private store')
+      }
+      return generateClientTokenFromReadWriteToken({
+        token: privateToken,
+        pathname: safeKey,
+        allowedContentTypes: [opts.contentType],
+        maximumSizeInBytes: opts.maxBytes,
+        validUntil: opts.validUntilMs,
+        addRandomSuffix: false,
+        allowOverwrite: false,
+      })
+    },
   }
 }
 
@@ -301,6 +428,9 @@ const unconfiguredStorage: PhotoStorage = {
   async readText() {
     return null
   },
+  async readBuffer() {
+    return null
+  },
   async head() {
     return null
   },
@@ -308,6 +438,12 @@ const unconfiguredStorage: PhotoStorage = {
     return null
   },
   async writeJson() {
+    throw new Error('Photo storage is not configured')
+  },
+  async writeBuffer() {
+    throw new Error('Photo storage is not configured')
+  },
+  async deleteObject() {
     throw new Error('Photo storage is not configured')
   },
 }

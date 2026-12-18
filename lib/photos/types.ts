@@ -149,6 +149,8 @@ export interface PublicCatalog {
 export interface WorkingCatalog {
   version: 1
   revision: number
+  /** Revision number at the time of the most recent successful publish. */
+  publishedRevision?: number
   publishedAt?: string
   protectedRelease?: string
   /**
