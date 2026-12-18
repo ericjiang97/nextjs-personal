@@ -1,0 +1,190 @@
+.photowall-root {
+  --pw-gap: 12px;
+  --pw-col-width: 300px;
+  --pw-tile-bg: rgba(226, 232, 240, 0.7);
+}
+
+.dark .photowall-root {
+  --pw-tile-bg: rgba(24, 24, 27, 0.75);
+}
+
+.photowall-stream {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--pw-col-width)), 1fr));
+  grid-auto-rows: 1px;
+  grid-auto-flow: dense;
+  align-items: start;
+  gap: 0 var(--pw-gap);
+  width: 100%;
+}
+
+.photowall-stream[data-density='compact'] {
+  --pw-col-width: 215px;
+  --pw-gap: 10px;
+}
+
+.photowall-stream[data-density='comfortable'] {
+  --pw-col-width: 300px;
+  --pw-gap: 12px;
+}
+
+@media (max-width: 640px) {
+  .photowall-stream[data-density='compact'] {
+    --pw-col-width: 155px;
+    --pw-gap: 8px;
+  }
+  .photowall-stream[data-density='comfortable'] {
+    --pw-col-width: 100%;
+    --pw-gap: 12px;
+  }
+}
+
+.photowall-tile {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  overflow: hidden;
+  border-radius: 12px;
+  background-color: var(--pw-tile-bg);
+  background-position: center;
+  background-size: cover;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+  cursor: pointer;
+  text-decoration: none;
+  transition:
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
+}
+
+.dark .photowall-tile {
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+}
+
+.photowall-tile img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition:
+    opacity 0.28s ease-out,
+    transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.photowall-tile img[data-loaded='true'] {
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  .photowall-tile:hover,
+  .photowall-tile:focus-visible {
+    border-color: rgba(14, 165, 233, 0.45);
+    box-shadow: 0 10px 28px rgba(14, 165, 233, 0.12);
+  }
+  .dark .photowall-tile:hover,
+  .dark .photowall-tile:focus-visible {
+    border-color: rgba(56, 189, 248, 0.4);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  }
+  .photowall-tile:hover img[data-loaded='true'],
+  .photowall-tile:focus-visible img[data-loaded='true'] {
+    transform: scale(1.03);
+  }
+  .photowall-tile:hover .photowall-tile-caption,
+  .photowall-tile:focus-visible .photowall-tile-caption {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.photowall-tile-caption {
+  opacity: 0;
+  transform: translateY(4px);
+  transition:
+    opacity 0.22s ease,
+    transform 0.22s ease;
+}
+
+.photowall-tile:focus-visible {
+  outline: 2px solid #0ea5e9;
+  outline-offset: 2px;
+  z-index: 2;
+}
+
+.photowall-albums-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 24px;
+  width: 100%;
+}
+
+.photowall-glass-pill {
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(18, 18, 20, 0.56);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 6px 24px rgba(0, 0, 0, 0.36);
+  color: #f5f5f5;
+}
+
+.photowall-nav-dock {
+  position: relative;
+  border: 1px solid rgba(229, 229, 229, 0.85);
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(20px) saturate(170%);
+  -webkit-backdrop-filter: blur(20px) saturate(170%);
+  box-shadow:
+    0 10px 30px rgba(0, 0, 0, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.dark .photowall-nav-dock {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(10, 10, 14, 0.78);
+  box-shadow:
+    0 12px 34px rgba(0, 0, 0, 0.55),
+    0 0 20px rgba(56, 189, 248, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.photowall-info-card {
+  border-radius: 22px;
+  background: rgba(26, 32, 38, 0.72);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 10px 30px rgba(0, 0, 0, 0.42);
+  color: #f1f3f4;
+}
+
+@keyframes photowall-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.photowall-lightbox-backdrop {
+  animation: photowall-fade-in 0.18s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .photowall-tile,
+  .photowall-tile img,
+  .photowall-tile-caption,
+  .photowall-lightbox-backdrop {
+    transition: none;
+    animation: none;
+  }
+}
