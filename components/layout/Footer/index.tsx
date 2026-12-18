@@ -6,7 +6,7 @@ const navigation = {
     { name: 'Home', href: '/' },
     { name: 'Projects', href: '/projects' },
     { name: 'Blog', href: '/blog' },
-    { name: 'Albums', href: '/albums' },
+    { name: 'Photowall', href: '/photos' },
     { name: 'Places', href: '/places' },
     { name: 'Wallpapers', href: '/media/wallpapers' },
     { name: 'Photos', href: 'https://ericj.photos' },
