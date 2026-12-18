@@ -16,8 +16,22 @@ if (
     : flag
 }
 
+const PRIVATE_ALBUM_HEADERS = [
+  { key: 'Cache-Control', value: 'private, no-store, max-age=0' },
+  { key: 'CDN-Cache-Control', value: 'no-store' },
+  { key: 'Vercel-CDN-Cache-Control', value: 'no-store' },
+  { key: 'Pragma', value: 'no-cache' },
+  { key: 'Referrer-Policy', value: 'no-referrer' },
+  { key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' },
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  { key: 'Vary', value: 'Cookie, Origin' },
+]
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  experimental: {
+    agentUpgrade: 'security',
+  },
   images: {
     remotePatterns: [
       {
@@ -28,7 +42,37 @@ const nextConfig: NextConfig = {
         protocol: 'https',
         hostname: 'cdn.sanity.io',
       },
+      {
+        protocol: 'https',
+        hostname: '*.public.blob.vercel-storage.com',
+      },
     ],
+  },
+  async redirects() {
+    return [
+      {
+        source: '/albums',
+        destination: '/photos',
+        permanent: true,
+      },
+      {
+        source: '/albums/:path*',
+        destination: '/photos',
+        permanent: true,
+      },
+    ]
+  },
+  async headers() {
+    return [
+      {
+        source: '/photos/private/:path*',
+        headers: PRIVATE_ALBUM_HEADERS,
+      },
+      {
+        source: '/api/photos/admin/:path*',
+        headers: PRIVATE_ALBUM_HEADERS,
+      },
+    ]
   },
 }
 

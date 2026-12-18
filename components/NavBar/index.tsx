@@ -14,7 +14,7 @@ const navigation: Navigation[] = [
   { name: 'Home', href: '/' },
   { name: 'Projects', href: '/projects' },
   { name: 'Blog', href: '/blog' },
-  { name: 'Albums', href: '/albums' },
+  { name: 'Photos', href: '/photos' },
   { name: 'Places', href: '/places' },
   { name: 'Media', href: '/media' },
   { name: 'About', href: '/about' },

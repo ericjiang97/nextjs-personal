@@ -15,7 +15,7 @@ async function MyApp({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <CoreHead />
-      <body className="min-h-screen w-full overflow-x-hidden antialiased">
+      <body className="min-h-screen w-full overflow-x-clip antialiased">
         <PlausibleProvider src="https://analytics.ericj.app/js/pa-lbEEBCE5mYAVgOsD_CRqQ.js">
           <ThemeProvider
             attribute="class"

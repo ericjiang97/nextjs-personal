@@ -28,9 +28,13 @@ yarn-error.log*
 # local env files
 .env*
 .env*.local
+!.env.example
 
 # vercel
 .vercel
+
+# local photo storage & working catalog
+/.photos-data
 
 # typescript
 *.tsbuildinfo

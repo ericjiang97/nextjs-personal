@@ -7,6 +7,7 @@ import { structureTool } from 'sanity/structure'
 
 import { apiVersion, dataset, projectId, studioUrl } from './sanity/env'
 import { resolve } from './sanity/presentation/resolve'
+import { photoManagerPlugin } from './sanity/plugins/photoManager'
 import { schema, singletonTypes } from './sanity/schemaTypes'
 import { structure } from './sanity/structure'
 
@@ -30,6 +31,7 @@ export default defineConfig({
   },
   plugins: [
     structureTool({ structure }),
+    photoManagerPlugin(),
     presentationTool({
       resolve,
       previewUrl: {

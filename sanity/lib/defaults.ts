@@ -155,14 +155,14 @@ export const DEFAULT_SITE_SETTINGS: SanitySiteSettings = {
         'Curated travel photos edited and colour-calibrated with Display P3 profiles for Mac, Pro Display XDR, and mobile screens.',
     },
     {
-      title: 'Photo Albums',
-      href: '/albums',
+      title: 'Photowall',
+      href: '/photos',
       external: false,
       icon: 'stack',
-      badge: 'Stories',
+      badge: 'Gallery',
       accent: 'text-sky-500 bg-sky-500/10 border-sky-500/20',
       description:
-        'Visual stories and curated photo collections from trips, events, and adventures.',
+        'Photostream and curated collections from trips, events, and everyday moments.',
     },
   ],
   wallpapersHeroBadge: '4K • 5K • 6K Display P3',
