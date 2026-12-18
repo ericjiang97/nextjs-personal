@@ -7,10 +7,10 @@ Replaces `/albums` (which now permanently redirects to `/photos`) with a gallery
 Standard Sanity dataset assets served from `cdn.sanity.io` remain publicly readable by URL even when the dataset itself is marked private; true private asset visibility and signed URLs in Sanity require the Enterprise Media Library add-on. Because this photowall includes private share-link and password-protected albums, it uses **Vercel Blob** with separate public and private stores (plus a local filesystem adapter for development).
 
 - **Public store (`access: 'public'`)**: serves `index.json` and public derivatives (`photos/<id>/{640,1280,2560}.jpg`, `video.mp4`) directly from the Vercel Blob CDN.
-- **Private store (`access: 'private'`)**: stores immutable protected release manifests (`releases/<releaseId>.json`) and protected album derivatives (`photos/<id>/...`), never directly accessible without server-side session verification.
+- **Private store (`access: 'private'`)**: stores immutable protected release manifests (`releases/<releaseId>.json`), protected album derivatives (`photos/<id>/...`), and (when using the Studio Photo Manager on Vercel) the working catalog (`working/catalog.json`) and staged derivatives (`working/media/<id>/...`).
 - **Local dev fallback**: outside production, when no Vercel Blob env vars are configured, everything lives under `.photos-data/` (gitignored) and public media is served via `/photos/media/<id>/<file>`.
 
-> **Note:** The web Studio UI is intentionally skipped in this phase. All catalog, draft/publish, ordering, album, and privacy workflows are managed via the `npm run photos` CLI (`scripts/photo-manager.mjs`), backed by the same manifest contract (`lib/photos/`).
+> **Note:** You can manage photos and albums either in Sanity Studio at **`/studio/photos`** (top-level **Photos** tool) or via the `npm run photos` CLI (`scripts/photo-manager.mjs`). Both share the same `WorkingCatalog` contract (`lib/photos/`). Video transcoding (`ffmpeg`/`ffprobe`) remains CLI-only because Vercel serverless functions do not ship `ffmpeg`.
 
 ## Production setup (Vercel)
 
@@ -23,7 +23,22 @@ Standard Sanity dataset assets served from `cdn.sanity.io` remain publicly reada
    - `PHOTOS_PUBLIC_BLOB_TOKEN` — read/write token for `photos-public`
    - `PHOTOS_PRIVATE_BLOB_TOKEN` — read/write token for `photos-private`
    - `ALBUM_SESSION_SECRET` — at least 32 random bytes (`openssl rand -hex 32`)
+   - `PHOTOS_ADMIN_PASSWORD_HASH` — required in production to unlock the `/studio/photos` manager (or `PHOTOS_ADMIN_PASSWORD` for plaintext; optional `PHOTOS_ADMIN_SESSION_SECRET` for a dedicated cookie signing key). Generate a hash with:
+     ```bash
+     ADMIN_PW="your-strong-passphrase" npm run photos -- hash-password --password-env ADMIN_PW
+     ```
    - *(Optional)* `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` (or `KV_REST_API_*`) for anonymous public photo likes and distributed per-IP/global password login rate limiting. Without Redis, likes are automatically hidden in production and password rate limiting falls back to an in-memory per-instance window.
+
+## Studio Photo Manager (`/studio/photos`)
+
+Open `/studio` and choose **Photos** in the top navigation bar:
+
+- **Photos**: filter (`All`, `Public`, `Drafts`, `Archived`), search, drag-and-drop upload JPEG/PNG/WebP images (up to 30 MiB), edit caption/alt/location/date/tags/EXIF and album membership, publish/unpublish/archive/delete, and reorder the public photostream.
+- **Albums**: create/edit/delete albums, switch between `Public`, `Share link` (`#key=`), and `Password`, copy/open URLs, regenerate share links or rotate passwords, reorder or sort photos by date, pick a cover photo, and toggle published state.
+- **Publish**: syncs missing derivatives to the public/private stores, writes `releases/<releaseId>.json` before updating `index.json`, and clears the **Unpublished changes** indicator.
+- **Large uploads on Vercel**: in `vercel-blob` mode, uploads request a short-lived, pathname-pinned client token for `tmp/uploads/` in the private store (bypassing Vercel's 4.5 MB request body limit), then process with `sharp`/`exifr` and delete the temporary raw file immediately.
+- **Authentication**: because Sanity Studio's login cookie lives on `*.api.sanity.io`, `/api/photos/admin/*` verifies `PHOTOS_ADMIN_PASSWORD_HASH` (or `PHOTOS_ADMIN_PASSWORD`) and issues an `HttpOnly; Secure; SameSite=Strict` HMAC-SHA256 cookie (`__Secure-photo_admin`, 12 h TTL) bound to the credential hash so rotating the password revokes existing sessions. In local dev over direct loopback HTTP (`localhost` / `127.0.0.1`), the password gate is skipped while unset (same-origin `Origin` checks still apply).
+- **Syncing with the CLI**: locally, `/studio/photos` and `npm run photos` share `.photos-data/working/` directly. On Vercel Blob, use `npm run photos -- push-working` / `pull-working` to sync local `.photos-data/working/` with `private/working/` (useful if you ingest videos via the CLI or migrate an existing CLI catalog).
 
 ## Managing photos with the CLI
 

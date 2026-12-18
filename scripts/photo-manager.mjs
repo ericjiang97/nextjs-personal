@@ -13,7 +13,7 @@ import {
 } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { head as blobHead, put as blobPut } from '@vercel/blob'
+import { get as blobGet, head as blobHead, put as blobPut } from '@vercel/blob'
 import { encode as encodeBlurhash } from 'blurhash'
 import exifr from 'exifr'
 import sharp from 'sharp'
@@ -1005,6 +1005,7 @@ async function publishCatalog(working, flags) {
   working.publishedAt = nowIso
   if (plan.protectedRelease) working.protectedRelease = releaseId
   else delete working.protectedRelease
+  working.publishedRevision = (Number(working.revision) || 0) + 1
   saveWorkingCatalog(working)
 
   const siteUrl = (flags['site-url'] || 'http://localhost:3000').replace(/\/+$/, '')
@@ -1362,8 +1363,89 @@ Commands:
   album delete <ref>
   order <id1,id2,...> | --clear
   publish [--local] [--site-url https://ericjiang.dev]
+  push-working
+  pull-working
+  hash-password [--password-env VAR | --password ...]
   seed-demo
 `)
+}
+
+async function pushWorking() {
+  const privateToken = process.env.PHOTOS_PRIVATE_BLOB_TOKEN?.trim()
+  if (!privateToken) {
+    die('PHOTOS_PRIVATE_BLOB_TOKEN is required for push-working.')
+  }
+  const catalog = loadWorkingCatalog()
+  let uploaded = 0
+  for (const photo of catalog.photos) {
+    for (const file of variantFilesFor(photo)) {
+      const src = path.join(WORKING_MEDIA_DIR, photo.id, file)
+      if (!existsSync(src)) continue
+      const key = `working/media/${photo.id}/${file}`
+      if (await blobExists(key, privateToken)) continue
+      await blobPut(key, readFileSync(src), {
+        access: 'private',
+        token: privateToken,
+        addRandomSuffix: false,
+        allowOverwrite: false,
+        contentType: file.endsWith('.mp4') ? 'video/mp4' : 'image/jpeg',
+        cacheControlMaxAge: 0,
+        multipart: file.endsWith('.mp4'),
+      })
+      uploaded += 1
+      console.log(`  uploaded private/${key}`)
+    }
+  }
+  await blobPut('working/catalog.json', `${JSON.stringify(catalog, null, 2)}\n`, {
+    access: 'private',
+    token: privateToken,
+    addRandomSuffix: false,
+    allowOverwrite: true,
+    contentType: 'application/json; charset=utf-8',
+    cacheControlMaxAge: 0,
+  })
+  console.log(
+    `Pushed working catalog (rev ${catalog.revision}, ${catalog.photos.length} photo(s), ${catalog.albums.length} album(s), ${uploaded} new derivative(s)) to private store.`
+  )
+}
+
+async function pullWorking() {
+  const privateToken = process.env.PHOTOS_PRIVATE_BLOB_TOKEN?.trim()
+  if (!privateToken) {
+    die('PHOTOS_PRIVATE_BLOB_TOKEN is required for pull-working.')
+  }
+  const res = await blobGet('working/catalog.json', {
+    access: 'private',
+    token: privateToken,
+    useCache: false,
+  })
+  if (!res || res.statusCode !== 200) {
+    die('No remote working/catalog.json found in the private Blob store.')
+  }
+  const text = await new Response(res.stream).text()
+  const catalog = JSON.parse(text)
+  let downloaded = 0
+  for (const photo of catalog.photos || []) {
+    const destDir = path.join(WORKING_MEDIA_DIR, photo.id)
+    mkdirSync(destDir, { recursive: true })
+    for (const file of variantFilesFor(photo)) {
+      const dest = path.join(destDir, file)
+      if (existsSync(dest)) continue
+      const remote = await blobGet(`working/media/${photo.id}/${file}`, {
+        access: 'private',
+        token: privateToken,
+        useCache: false,
+      })
+      if (!remote || remote.statusCode !== 200) continue
+      const buf = Buffer.from(await new Response(remote.stream).arrayBuffer())
+      writeFileSync(dest, buf)
+      downloaded += 1
+    }
+  }
+  writeJsonAtomic(WORKING_CATALOG_PATH, catalog)
+  console.log(
+    `Pulled working catalog (rev ${catalog.revision}, ${(catalog.photos || []).length} photo(s), ${(catalog.albums || []).length} album(s), ${downloaded} new derivative(s)) into ${WORKING_DIR}.`
+  )
 }
 
 async function main() {
@@ -1376,6 +1458,32 @@ async function main() {
 
   if (command === 'seed-demo') {
     await seedDemo()
+    return
+  }
+
+  if (command === 'hash-password') {
+    let pw = ''
+    if (flags['password-env'] || flags.password !== undefined) {
+      pw = resolvePassword(flags)
+    } else if (!process.stdin.isTTY) {
+      pw = readFileSync(0, 'utf8').replace(/\r?\n$/, '')
+    }
+    if (!pw) {
+      die(
+        'Pass --password-env VAR (recommended), --password <value>, or pipe the password on stdin.'
+      )
+    }
+    console.log(`PHOTOS_ADMIN_PASSWORD_HASH='${hashPassword(pw)}'`)
+    return
+  }
+
+  if (command === 'push-working') {
+    await pushWorking()
+    return
+  }
+
+  if (command === 'pull-working') {
+    await pullWorking()
     return
   }
 
