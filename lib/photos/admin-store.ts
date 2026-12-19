@@ -134,6 +134,7 @@ function normalizePhotoRecord(raw: unknown): PhotoRecord | null {
   if (typeof raw.filename === 'string' && raw.filename) record.filename = raw.filename
   if (typeof raw.updatedAt === 'string' && raw.updatedAt) record.updatedAt = raw.updatedAt
   if (raw.archived) record.archived = true
+  if (raw.downloadable === true) record.downloadable = true
   const location = sanitizeLocation(raw.location)
   if (location) record.location = location
   const coordinates = sanitizeCoordinates(raw.coordinates)
@@ -537,6 +538,7 @@ export async function buildAdminCatalogResponse(
 export interface IngestUploadOptions {
   filename: string
   publish?: boolean
+  downloadable?: boolean
   albumId?: string
   caption?: string
   alt?: string
@@ -586,6 +588,7 @@ export async function ingestAndAddPhoto(
     ...(processed.coordinates ? { coordinates: processed.coordinates } : {}),
     tags: sanitizeTags(options.tags || []),
     published: Boolean(options.publish),
+    ...(options.downloadable ? { downloadable: true } : {}),
     uploadedAt: nowIso,
     updatedAt: nowIso,
     capturedDate: processed.capturedDate,

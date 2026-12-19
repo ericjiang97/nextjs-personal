@@ -90,6 +90,7 @@ export function updatePhoto(
     exif?: PhotoExif
     published?: boolean
     archived?: boolean
+    downloadable?: boolean
     albumIds?: string[]
   }
 ): Promise<{ photo: PhotoRecord; catalog: AdminCatalog }> {

@@ -193,6 +193,7 @@ function parsePublishedPhoto(raw: unknown): PublishedPhoto | null {
   ) {
     photo.blurhash = raw.blurhash
   }
+  if (raw.downloadable === true) photo.downloadable = true
   if (raw.kind) photo.kind = raw.kind
   if (raw.kind === 'video') {
     if (typeof raw.duration !== 'number' || !Number.isFinite(raw.duration) || raw.duration <= 0) {
@@ -400,6 +401,13 @@ export function parseProtectedRelease(raw: unknown): ProtectedRelease | null {
     ) {
       photo.blurhash = item.blurhash
     }
+    if (
+      item.downloadable !== undefined &&
+      typeof item.downloadable !== 'boolean'
+    ) {
+      return null
+    }
+    if (item.downloadable === true) photo.downloadable = true
     if (item.kind) photo.kind = item.kind
     if (item.kind === 'video') {
       if (

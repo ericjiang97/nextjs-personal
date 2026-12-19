@@ -117,6 +117,13 @@ export async function PATCH(
       if (body.archived) photo.archived = true
       else delete photo.archived
     }
+    if (body.downloadable !== undefined) {
+      if (typeof body.downloadable !== 'boolean') {
+        throw new AdminError(400, 'Invalid downloadable flag.')
+      }
+      if (body.downloadable) photo.downloadable = true
+      else delete photo.downloadable
+    }
     if (body.albumIds !== undefined) {
       if (!Array.isArray(body.albumIds) || !body.albumIds.every((v) => isHexId(v))) {
         throw new AdminError(400, 'Invalid albumIds list.')

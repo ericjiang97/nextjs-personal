@@ -30,6 +30,7 @@ import {
   getMediumUrl,
 } from '../../lib/photos/format'
 import type { PublishedPhoto } from '../../lib/photos/types'
+import PhotoContextMenu from './PhotoContextMenu'
 import { useBlurhash } from './useBlurhash'
 
 const PhotoMiniMap = dynamic(() => import('./PhotoMiniMap'), {
@@ -53,6 +54,8 @@ interface PhotoLightboxProps {
   liking?: boolean
   onLike?: (photoId: string) => void
   onSelectTag?: (tag: string) => void
+  /** Relative link path for copying a public photo URL (omitted in private albums). */
+  photoSharePath?: (photo: PublishedPhoto) => string
 }
 
 const ZOOM_SCALE = 2.25
@@ -62,13 +65,16 @@ function LightboxMedia({
   zoomed,
   onToggleZoom,
   onSwipe,
+  onContextMenu,
 }: {
   photo: PublishedPhoto
   zoomed: boolean
   onToggleZoom: () => void
   onSwipe: (dir: -1 | 1) => void
+  onContextMenu: (x: number, y: number) => void
 }) {
   const isVideo = photo.kind === 'video'
+  const isDownloadable = Boolean(photo.downloadable)
   const [pan, setPan] = useState({ x: 0, y: 0 })
   const [panning, setPanning] = useState(false)
   const [videoError, setVideoError] = useState(false)
@@ -94,10 +100,17 @@ function LightboxMedia({
           src={photo.src}
           poster={photo.thumbnail}
           controls
+          controlsList={isDownloadable ? undefined : 'nodownload'}
           playsInline
           preload="metadata"
+          onContextMenu={(e) => {
+            e.preventDefault()
+            if (isDownloadable) onContextMenu(e.clientX, e.clientY)
+          }}
           onError={() => setVideoError(true)}
-          className="max-h-full max-w-full rounded-[3px] bg-neutral-950 object-contain outline-none focus-visible:outline-2 focus-visible:outline-white/70"
+          className={`max-h-full max-w-full rounded-[3px] bg-neutral-950 object-contain outline-none focus-visible:outline-2 focus-visible:outline-white/70${
+            isDownloadable ? '' : ' photowall-protected-media'
+          }`}
         />
         {videoError && (
           <p
@@ -165,7 +178,13 @@ function LightboxMedia({
           cursor: zoomed ? (panning ? 'grabbing' : 'grab') : 'zoom-in',
           touchAction: zoomed ? 'none' : 'pan-y',
         }}
-        className="max-h-full max-w-full rounded-[2px] object-contain"
+        className={`max-h-full max-w-full rounded-[2px] object-contain${
+          isDownloadable ? '' : ' photowall-protected-media'
+        }`}
+        onContextMenu={(e) => {
+          e.preventDefault()
+          if (isDownloadable) onContextMenu(e.clientX, e.clientY)
+        }}
         onPointerDown={(e) => {
           if (!zoomed || e.button !== 0) return
           e.currentTarget.setPointerCapture(e.pointerId)
@@ -223,20 +242,29 @@ export default function PhotoLightbox({
   liking = false,
   onLike,
   onSelectTag,
+  photoSharePath,
 }: PhotoLightboxProps) {
   const photo = photos[index]
   const [infoOpen, setInfoOpen] = useState(false)
   const [zoomed, setZoomed] = useState(false)
+  const [contextMenu, setContextMenu] = useState<{
+    photoId: string
+    x: number
+    y: number
+  } | null>(null)
   const closeBtnRef = useRef<HTMLButtonElement | null>(null)
+  const closeContextMenu = useCallback(() => setContextMenu(null), [])
 
   const total = photos.length
   const hasPrev = index > 0
   const hasNext = index < total - 1
   const isVideo = photo?.kind === 'video'
+  const isDownloadable = Boolean(photo?.downloadable)
 
   const goPrev = useCallback(() => {
     if (index > 0) {
       setZoomed(false)
+      setContextMenu(null)
       onChangeIndex(index - 1)
     }
   }, [index, onChangeIndex])
@@ -244,6 +272,7 @@ export default function PhotoLightbox({
   const goNext = useCallback(() => {
     if (index < photos.length - 1) {
       setZoomed(false)
+      setContextMenu(null)
       onChangeIndex(index + 1)
     }
   }, [index, photos.length, onChangeIndex])
@@ -272,12 +301,15 @@ export default function PhotoLightbox({
         goNext()
       } else if (e.key === 'i' || e.key === 'I') {
         e.preventDefault()
+        setContextMenu(null)
         setInfoOpen((open) => !open)
       } else if ((e.key === '+' || e.key === '=' || e.key === 'z') && !isVideo) {
         e.preventDefault()
+        setContextMenu(null)
         setZoomed((z) => !z)
       } else if (e.key === '0' && !isVideo) {
         e.preventDefault()
+        setContextMenu(null)
         setZoomed(false)
       }
     }
@@ -405,18 +437,20 @@ export default function PhotoLightbox({
             </span>
           )}
 
-          <a
-            href={getDownloadUrl(photo)}
-            download={buildDownloadFilename(photo)}
-            aria-label={isVideo ? 'Download video' : 'Download photograph'}
-            title={isVideo ? 'Download video' : 'Download'}
-            className="photowall-glass-pill inline-flex h-[42px] w-[42px] items-center justify-center rounded-full transition-colors hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-white"
-          >
-            <ArrowDownTrayIcon
-              className="h-[19px] w-[19px]"
-              aria-hidden="true"
-            />
-          </a>
+          {isDownloadable && (
+            <a
+              href={getDownloadUrl(photo)}
+              download={buildDownloadFilename(photo)}
+              aria-label={isVideo ? 'Download video' : 'Download photograph'}
+              title={isVideo ? 'Download video' : 'Download'}
+              className="photowall-glass-pill inline-flex h-[42px] w-[42px] items-center justify-center rounded-full transition-colors hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-white"
+            >
+              <ArrowDownTrayIcon
+                className="h-[19px] w-[19px]"
+                aria-hidden="true"
+              />
+            </a>
+          )}
 
           {!isVideo && (
             <button
@@ -694,10 +728,34 @@ export default function PhotoLightbox({
         photo={photo}
         zoomed={zoomed && !isVideo}
         onToggleZoom={() => {
+          setContextMenu(null)
           if (!isVideo) setZoomed((z) => !z)
         }}
-        onSwipe={(dir) => (dir > 0 ? goNext() : goPrev())}
+        onSwipe={(dir) => {
+          setContextMenu(null)
+          if (dir > 0) goNext()
+          else goPrev()
+        }}
+        onContextMenu={(x, y) => {
+          if (isDownloadable) setContextMenu({ photoId: photo.id, x, y })
+        }}
       />
+
+      {contextMenu && contextMenu.photoId === photo.id && isDownloadable && (
+        <PhotoContextMenu
+          key={`${photo.id}:${contextMenu.x}:${contextMenu.y}`}
+          photo={photo}
+          x={contextMenu.x}
+          y={contextMenu.y}
+          surface="lightbox"
+          sharePath={photoSharePath ? photoSharePath(photo) : undefined}
+          zoomed={zoomed && !isVideo}
+          onToggleZoom={!isVideo ? () => setZoomed((z) => !z) : undefined}
+          infoOpen={infoOpen}
+          onToggleInfo={hasDetails ? () => setInfoOpen((open) => !open) : undefined}
+          onClose={closeContextMenu}
+        />
+      )}
 
       {/* Bottom caption */}
       {photo.caption && (

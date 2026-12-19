@@ -130,6 +130,8 @@ function parseFlags(argv) {
   const boolFlags = new Set([
     'publish',
     'unpublish',
+    'downloadable',
+    'no-download',
     'archive',
     'restore',
     'delete',
@@ -631,6 +633,7 @@ async function ingestImage(filePath, flags) {
     ...(coordinates ? { coordinates } : {}),
     tags: parseTags(flags.tags),
     published: Boolean(flags.publish),
+    ...(flags.downloadable ? { downloadable: true } : {}),
     uploadedAt: nowIso,
     updatedAt: nowIso,
     capturedDate,
@@ -740,6 +743,7 @@ async function ingestVideo(filePath, flags) {
       ...(trimMeta(flags.location) ? { location: trimMeta(flags.location) } : {}),
       tags: parseTags(flags.tags),
       published: Boolean(flags.publish),
+      ...(flags.downloadable ? { downloadable: true } : {}),
       uploadedAt: nowIso,
       updatedAt: nowIso,
       capturedDate: flags.date ? String(flags.date) : '',
@@ -813,6 +817,7 @@ function buildPublication(working, { nowIso, releaseId, publicMediaUrl }) {
       if (cleanCoords) rec.coordinates = cleanCoords
     }
     if (p.blurhash) rec.blurhash = p.blurhash
+    if (p.downloadable) rec.downloadable = true
     if (p.kind === 'video') {
       rec.kind = 'video'
       rec.duration = p.duration
@@ -1397,14 +1402,14 @@ function printHelp() {
   console.log(`Usage: npm run photos -- <command> [options]
 
 Commands:
-  ingest <files...> [--publish] [--album <ref>] [--alt ...] [--caption ...]
+  ingest <files...> [--publish] [--downloadable] [--album <ref>] [--alt ...] [--caption ...]
                     [--location ...] [--coords lat,lng | --clear-coords]
                     [--tags "a,b"] [--date YYYY-MM-DD]
   list [--drafts] [--archived] [--albums]
   photo <id> [--alt ...] [--caption ...] [--location ... | --clear-location]
              [--coords lat,lng | --clear-coords] [--tags "a,b"] [--date YYYY-MM-DD] [--make ...] [--camera ...]
              [--lens ...] [--iso ...] [--shutter ...] [--aperture ...]
-             [--focal-length ...] [--publish|--unpublish] [--archive|--restore] [--delete]
+             [--focal-length ...] [--publish|--unpublish] [--downloadable|--no-download] [--archive|--restore] [--delete]
   album create <title> [--slug ...] [--description ...]
                        [--access public|link|password] [--password-env VAR | --password ...]
                        [--publish]
@@ -1663,6 +1668,11 @@ async function main() {
     if (flags.unpublish) photo.published = false
     if (flags.archive) photo.archived = true
     if (flags.restore) delete photo.archived
+    if (flags.downloadable && flags['no-download']) {
+      die('Cannot combine --downloadable and --no-download.')
+    }
+    if (flags.downloadable) photo.downloadable = true
+    if (flags['no-download']) delete photo.downloadable
     photo.updatedAt = new Date().toISOString()
     saveWorkingCatalog(catalog)
     console.log(`Updated photo ${photo.id}.`)

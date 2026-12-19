@@ -34,6 +34,8 @@ export interface PhotoRecord {
   tags: string[]
   published: boolean
   archived?: boolean
+  /** When true, visitors see the download button and right-click context menu. Defaults to false. */
+  downloadable?: boolean
   uploadedAt: string
   updatedAt?: string
   capturedDate: string
@@ -71,6 +73,7 @@ export interface PublishedPhoto {
   duration?: number
   exif: PhotoExif
   blurhash?: string
+  downloadable?: boolean
   thumbnail: string
   src: string
   medium?: string
@@ -140,6 +143,7 @@ export interface ProtectedPhotoRecord {
   duration?: number
   exif: PhotoExif
   blurhash?: string
+  downloadable?: boolean
 }
 
 export interface ProtectedRelease {

@@ -84,6 +84,7 @@ function toBasePhoto(photo: PhotoRecord): ProtectedPhotoRecord {
   const coordinates = sanitizeCoordinates(photo.coordinates)
   if (coordinates) record.coordinates = coordinates
   if (photo.blurhash) record.blurhash = photo.blurhash
+  if (photo.downloadable) record.downloadable = true
   if (photo.kind === 'video') {
     record.kind = 'video'
     if (photo.duration && Number.isFinite(photo.duration)) {

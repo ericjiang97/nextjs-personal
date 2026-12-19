@@ -60,6 +60,7 @@ export async function POST(request: Request) {
       {
         filename: file.name || 'upload.jpg',
         publish: readFormString(form, 'publish') === 'true',
+        downloadable: readFormString(form, 'downloadable') === 'true',
         albumId: albumIdRaw || undefined,
         caption: readFormString(form, 'caption'),
         alt: readFormString(form, 'alt'),
