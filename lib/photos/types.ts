@@ -4,6 +4,13 @@ export type AlbumAccess = 'public' | 'link' | 'password'
 
 export type PhotoVariant = '640.jpg' | '1280.jpg' | '2560.jpg' | 'video.mp4'
 
+export interface PhotoCoordinates {
+  /** Latitude rounded to 2 decimal places (~1.1 km) for privacy. */
+  lat: number
+  /** Longitude rounded to 2 decimal places (~1.1 km at equator) for privacy. */
+  lng: number
+}
+
 export interface PhotoExif {
   make?: string
   camera?: string
@@ -23,6 +30,7 @@ export interface PhotoRecord {
   alt: string
   caption: string
   location?: string
+  coordinates?: PhotoCoordinates
   tags: string[]
   published: boolean
   archived?: boolean
@@ -52,6 +60,7 @@ export interface PublishedPhoto {
   alt: string
   caption: string
   location?: string
+  coordinates?: PhotoCoordinates
   tags: string[]
   uploadedAt: string
   updatedAt?: string
@@ -120,6 +129,7 @@ export interface ProtectedPhotoRecord {
   alt: string
   caption: string
   location?: string
+  coordinates?: PhotoCoordinates
   tags: string[]
   uploadedAt: string
   updatedAt?: string

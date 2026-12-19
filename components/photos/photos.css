@@ -163,6 +163,17 @@
   animation: photowall-fade-in 0.18s ease-out;
 }
 
+.photowall-minimap .leaflet-control-attribution {
+  background: rgba(9, 9, 11, 0.72) !important;
+  color: rgba(212, 212, 216, 0.85) !important;
+  font-size: 9px !important;
+  line-height: 1.3 !important;
+  padding: 1px 5px !important;
+}
+
+.photowall-minimap .leaflet-control-attribution a {
+  color: rgba(228, 228, 231, 0.92) !important;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .photowall-tile,

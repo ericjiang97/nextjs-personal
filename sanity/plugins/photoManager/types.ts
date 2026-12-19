@@ -1,11 +1,12 @@
 import type {
   AlbumAccess,
   AlbumRecord,
+  PhotoCoordinates,
   PhotoExif,
   PhotoRecord,
 } from '../../../lib/photos/types'
 
-export type { AlbumAccess, PhotoExif, PhotoRecord }
+export type { AlbumAccess, PhotoCoordinates, PhotoExif, PhotoRecord }
 
 export type AdminAuthMode = 'password' | 'local-dev' | 'unconfigured'
 

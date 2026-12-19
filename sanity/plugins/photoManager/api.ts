@@ -5,6 +5,7 @@ import type {
   AdminCatalog,
   AdminSession,
   AlbumAccess,
+  PhotoCoordinates,
   PhotoExif,
   PhotoRecord,
   PublishSummary,
@@ -83,6 +84,7 @@ export function updatePhoto(
     caption?: string
     alt?: string
     location?: string
+    coordinates?: PhotoCoordinates | null
     tags?: string[]
     capturedDate?: string
     exif?: PhotoExif

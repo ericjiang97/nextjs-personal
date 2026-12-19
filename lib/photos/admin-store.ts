@@ -28,6 +28,7 @@ import {
   isHexId,
   isRecord,
   parsePublicCatalog,
+  sanitizeCoordinates,
   sanitizeExif,
   sanitizeLocation,
   sanitizeTags,
@@ -135,6 +136,8 @@ function normalizePhotoRecord(raw: unknown): PhotoRecord | null {
   if (raw.archived) record.archived = true
   const location = sanitizeLocation(raw.location)
   if (location) record.location = location
+  const coordinates = sanitizeCoordinates(raw.coordinates)
+  if (coordinates) record.coordinates = coordinates
   if (typeof raw.blurhash === 'string' && raw.blurhash) record.blurhash = raw.blurhash
   if (record.kind === 'video' && typeof raw.duration === 'number' && Number.isFinite(raw.duration)) {
     record.duration = raw.duration
@@ -580,6 +583,7 @@ export async function ingestAndAddPhoto(
     alt: (options.alt || '').trim().slice(0, 1000),
     caption: (options.caption || '').trim().slice(0, 2000),
     ...(location ? { location } : {}),
+    ...(processed.coordinates ? { coordinates: processed.coordinates } : {}),
     tags: sanitizeTags(options.tags || []),
     published: Boolean(options.publish),
     uploadedAt: nowIso,

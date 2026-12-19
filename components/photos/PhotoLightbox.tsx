@@ -1,10 +1,12 @@
 'use client'
 
 import React, { useCallback, useEffect, useRef, useState } from 'react'
+import dynamic from 'next/dynamic'
 import {
   ArrowDownTrayIcon,
   ArrowLeftIcon,
   ArrowRightIcon,
+  ArrowTopRightOnSquareIcon,
   CameraIcon,
   ChevronDownIcon,
   HeartIcon as HeartOutlineIcon,
@@ -20,14 +22,25 @@ import {
   buildImageSrcSet,
   formatCameraName,
   formatCaptureDate,
+  formatCoordinates,
   formatDuration,
   formatPhotoTimestamp,
   getDownloadUrl,
+  getMapUrl,
   getMediumUrl,
 } from '../../lib/photos/format'
 import type { PublishedPhoto } from '../../lib/photos/types'
 import { useBlurhash } from './useBlurhash'
 
+const PhotoMiniMap = dynamic(() => import('./PhotoMiniMap'), {
+  ssr: false,
+  loading: () => (
+    <div
+      className="mt-[10px] h-[132px] w-full animate-pulse rounded-[12px] border border-white/15 bg-white/[0.05]"
+      aria-hidden="true"
+    />
+  ),
+})
 
 interface PhotoLightboxProps {
   photos: PublishedPhoto[]
@@ -290,6 +303,7 @@ export default function PhotoLightbox({
   if (!photo) return null
 
   const formattedDate = formatCaptureDate(photo.capturedDate)
+  const coordsLabel = formatCoordinates(photo.coordinates)
   const createdLabel = formatPhotoTimestamp(photo.uploadedAt)
   const updatedIso = photo.updatedAt || photo.uploadedAt
   const updatedLabel = formatPhotoTimestamp(updatedIso)
@@ -315,9 +329,11 @@ export default function PhotoLightbox({
   }
 
   const hasPrimaryMeta = Boolean(cameraName || lensName || photo.location)
+  const hasCoords = Boolean(photo.coordinates && coordsLabel)
   const hasDetails =
     hasPrimaryMeta ||
     detailFields.length > 0 ||
+    hasCoords ||
     hasDateInfo ||
     photo.tags.length > 0
 
@@ -544,10 +560,44 @@ export default function PhotoLightbox({
                 </dl>
               )}
 
+              {hasCoords && photo.coordinates && (
+                <div
+                  className={
+                    hasPrimaryMeta || detailFields.length > 0
+                      ? 'mt-[12px] border-t border-white/15 pt-[12px]'
+                      : ''
+                  }
+                >
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="shrink-0 text-[10px] font-bold tracking-wider text-neutral-400 uppercase">
+                      Coordinates
+                    </span>
+                    <a
+                      href={getMapUrl(photo.coordinates)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="Approximate location (~1 km) — open on OpenStreetMap"
+                      className="inline-flex items-center gap-1 text-right text-[12px] font-medium whitespace-nowrap text-neutral-100 tabular-nums transition-colors hover:text-sky-300 focus-visible:outline-2 focus-visible:outline-white"
+                    >
+                      <span>~{coordsLabel}</span>
+                      <ArrowTopRightOnSquareIcon
+                        className="h-3 w-3 shrink-0 opacity-75"
+                        aria-hidden="true"
+                      />
+                    </a>
+                  </div>
+                  <PhotoMiniMap
+                    lat={photo.coordinates.lat}
+                    lng={photo.coordinates.lng}
+                    label={photo.location}
+                  />
+                </div>
+              )}
+
               {hasDateInfo && (
                 <dl
                   className={`space-y-[8px] ${
-                    hasPrimaryMeta || detailFields.length > 0
+                    hasPrimaryMeta || detailFields.length > 0 || hasCoords
                       ? 'mt-[12px] border-t border-white/15 pt-[12px]'
                       : ''
                   }`}

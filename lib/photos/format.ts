@@ -1,4 +1,4 @@
-import type { PhotoExif, PublishedPhoto } from './types'
+import type { PhotoCoordinates, PhotoExif, PublishedPhoto } from './types'
 
 export function formatDuration(seconds: number | undefined): string {
   const total = Math.max(0, Math.floor(Number(seconds) || 0))
@@ -66,6 +66,23 @@ export function formatAlbumDateRange(photos: PublishedPhoto[]): string {
   const startLabel = fmt.format(first)
   const endLabel = fmt.format(last)
   return startLabel === endLabel ? startLabel : `${startLabel} – ${endLabel}`
+}
+
+export function formatCoordinates(
+  coords: PhotoCoordinates | undefined
+): string {
+  if (!coords) return ''
+  const lat = Math.round(coords.lat * 100) / 100
+  const lng = Math.round(coords.lng * 100) / 100
+  const latDir = lat >= 0 ? 'N' : 'S'
+  const lngDir = lng >= 0 ? 'E' : 'W'
+  return `${Math.abs(lat).toFixed(2)}° ${latDir}, ${Math.abs(lng).toFixed(2)}° ${lngDir}`
+}
+
+export function getMapUrl(coords: PhotoCoordinates): string {
+  const lat = (Math.round(coords.lat * 100) / 100).toFixed(2)
+  const lng = (Math.round(coords.lng * 100) / 100).toFixed(2)
+  return `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=12/${lat}/${lng}`
 }
 
 export function formatCameraName(exif: PhotoExif): string {

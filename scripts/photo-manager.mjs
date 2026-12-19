@@ -138,6 +138,7 @@ function parseFlags(argv) {
     'albums',
     'clear',
     'clear-location',
+    'clear-coords',
     'regenerate-link',
     'local',
     'help',
@@ -281,6 +282,25 @@ function parseExifTimestamp(value) {
     else offset = raw
   }
   return { date, exifDateTime: `${date.replaceAll('-', ':')} ${time}`, offset }
+}
+
+function sanitizeCoordinates(rawLat, rawLng) {
+  const lat = typeof rawLat === 'number' ? rawLat : Number(rawLat)
+  const lng = typeof rawLng === 'number' ? rawLng : Number(rawLng)
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return undefined
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return undefined
+  if (lat === 0 && lng === 0) return undefined
+  const rLat = Math.round(lat * 100) / 100
+  const rLng = Math.round(lng * 100) / 100
+  return { lat: rLat === 0 ? 0 : rLat, lng: rLng === 0 ? 0 : rLng }
+}
+
+function parseCoordsFlag(raw) {
+  const parts = String(raw)
+    .split(',')
+    .map((p) => p.trim())
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return undefined
+  return sanitizeCoordinates(parts[0], parts[1])
 }
 
 function buildEmbedExif({
@@ -471,7 +491,14 @@ async function extractSafeExif(buffer) {
       offsetTimeOriginal,
     })
 
-    return { exif, capturedDate: ts.date, embedExif }
+    const gps = await exifr.gps(buffer).catch(() => null)
+    const coordinates =
+      gps && typeof gps.latitude === 'number' && typeof gps.longitude === 'number'
+        ? sanitizeCoordinates(gps.latitude, gps.longitude)
+        : undefined
+
+    // GPS is intentionally omitted from `embedExif` so downloadable JPEGs stay stripped.
+    return { exif, capturedDate: ts.date, coordinates, embedExif }
   } catch {
     return { exif: {}, capturedDate: '', embedExif: null }
   }
@@ -554,7 +581,21 @@ async function ingestImage(filePath, flags) {
   const width = rotated ? rawH : rawW
   const height = rotated ? rawW : rawH
 
-  const { exif, capturedDate: exifDate, embedExif } = await extractSafeExif(inputBuffer)
+  const {
+    exif,
+    capturedDate: exifDate,
+    coordinates: exifCoordinates,
+    embedExif,
+  } = await extractSafeExif(inputBuffer)
+  let coordinates = exifCoordinates
+  if (flags['clear-coords']) {
+    coordinates = undefined
+  } else if (flags.coords !== undefined) {
+    coordinates = parseCoordsFlag(flags.coords)
+    if (!coordinates) {
+      throw new Error(`Invalid --coords value (${flags.coords}). Use "lat,lng".`)
+    }
+  }
   const capturedDate = flags.date ? String(flags.date) : exifDate
   let finalEmbedExif = embedExif
   if (flags.date) {
@@ -587,6 +628,7 @@ async function ingestImage(filePath, flags) {
     alt: flags.alt ? String(flags.alt) : '',
     caption: flags.caption ? String(flags.caption) : '',
     ...(trimMeta(flags.location) ? { location: trimMeta(flags.location) } : {}),
+    ...(coordinates ? { coordinates } : {}),
     tags: parseTags(flags.tags),
     published: Boolean(flags.publish),
     uploadedAt: nowIso,
@@ -766,6 +808,10 @@ function buildPublication(working, { nowIso, releaseId, publicMediaUrl }) {
     }
     if (p.updatedAt) rec.updatedAt = p.updatedAt
     if (p.location) rec.location = p.location
+    if (p.coordinates) {
+      const cleanCoords = sanitizeCoordinates(p.coordinates.lat, p.coordinates.lng)
+      if (cleanCoords) rec.coordinates = cleanCoords
+    }
     if (p.blurhash) rec.blurhash = p.blurhash
     if (p.kind === 'video') {
       rec.kind = 'video'
@@ -1352,10 +1398,11 @@ function printHelp() {
 
 Commands:
   ingest <files...> [--publish] [--album <ref>] [--alt ...] [--caption ...]
-                    [--location ...] [--tags "a,b"] [--date YYYY-MM-DD]
+                    [--location ...] [--coords lat,lng | --clear-coords]
+                    [--tags "a,b"] [--date YYYY-MM-DD]
   list [--drafts] [--archived] [--albums]
   photo <id> [--alt ...] [--caption ...] [--location ... | --clear-location]
-             [--tags "a,b"] [--date YYYY-MM-DD] [--make ...] [--camera ...]
+             [--coords lat,lng | --clear-coords] [--tags "a,b"] [--date YYYY-MM-DD] [--make ...] [--camera ...]
              [--lens ...] [--iso ...] [--shutter ...] [--aperture ...]
              [--focal-length ...] [--publish|--unpublish] [--archive|--restore] [--delete]
   album create <title> [--slug ...] [--description ...]
@@ -1587,6 +1634,12 @@ async function main() {
       const loc = trimMeta(flags.location)
       if (loc) photo.location = loc
       else delete photo.location
+    }
+    if (flags['clear-coords']) delete photo.coordinates
+    else if (flags.coords !== undefined) {
+      const clean = parseCoordsFlag(flags.coords)
+      if (!clean) die('Invalid --coords value. Use "lat,lng" (e.g. 35.68,139.65).')
+      photo.coordinates = clean
     }
     if (flags.tags !== undefined) photo.tags = parseTags(flags.tags)
     if (flags.date !== undefined) photo.capturedDate = String(flags.date)

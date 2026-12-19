@@ -1,5 +1,6 @@
 import type {
   AlbumAccess,
+  PhotoCoordinates,
   PhotoExif,
   PhotoVariant,
   ProtectedAlbumRecord,
@@ -83,6 +84,21 @@ export function sanitizeLocation(input: unknown): string | undefined {
   return trimmed
 }
 
+/**
+ * Validates latitude/longitude and rounds to 2 decimal places (~1.1 km) so
+ * exact locations are never stored or published. Rejects `(0, 0)` placeholders.
+ */
+export function sanitizeCoordinates(input: unknown): PhotoCoordinates | undefined {
+  if (!isRecord(input)) return undefined
+  const rawLat = typeof input.lat === 'number' ? input.lat : Number.NaN
+  const rawLng = typeof input.lng === 'number' ? input.lng : Number.NaN
+  if (!Number.isFinite(rawLat) || !Number.isFinite(rawLng)) return undefined
+  if (rawLat < -90 || rawLat > 90 || rawLng < -180 || rawLng > 180) return undefined
+  if (rawLat === 0 && rawLng === 0) return undefined
+  const lat = Math.round(rawLat * 100) / 100
+  const lng = Math.round(rawLng * 100) / 100
+  return { lat: lat === 0 ? 0 : lat, lng: lng === 0 ? 0 : lng }
+}
 
 export function sanitizeTags(input: unknown): string[] {
   if (!isStringArray(input)) return []
@@ -167,6 +183,8 @@ function parsePublishedPhoto(raw: unknown): PublishedPhoto | null {
   }
   const location = sanitizeLocation(raw.location)
   if (location) photo.location = location
+  const coordinates = sanitizeCoordinates(raw.coordinates)
+  if (coordinates) photo.coordinates = coordinates
   if (isSafeMediaUrl(raw.medium)) photo.medium = raw.medium
   if (
     typeof raw.blurhash === 'string' &&
@@ -369,6 +387,11 @@ export function parseProtectedRelease(raw: unknown): ProtectedRelease | null {
     }
     if (typeof item.location === 'string' && item.location.length > 0) {
       photo.location = item.location
+    }
+    if (item.coordinates !== undefined) {
+      const coordinates = sanitizeCoordinates(item.coordinates)
+      if (!coordinates) return null
+      photo.coordinates = coordinates
     }
     if (
       typeof item.blurhash === 'string' &&

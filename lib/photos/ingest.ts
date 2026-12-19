@@ -1,7 +1,8 @@
 import { encode as encodeBlurhash } from 'blurhash'
 import exifr from 'exifr'
 import sharp, { type Metadata } from 'sharp'
-import type { PhotoExif } from './types'
+import type { PhotoCoordinates, PhotoExif } from './types'
+import { sanitizeCoordinates } from './validation'
 
 export const MAX_IMAGE_BYTES = 30 * 1024 * 1024
 export const MAX_IMAGE_DIM = 16000
@@ -30,6 +31,7 @@ export interface ProcessedImageResult {
   height: number
   exif: PhotoExif
   capturedDate: string
+  coordinates?: PhotoCoordinates
   blurhash?: string
   variants: {
     '640.jpg': Buffer
@@ -181,7 +183,12 @@ function asObj(value: unknown): Record<string, unknown> {
  */
 async function extractSafeExif(
   buffer: Buffer
-): Promise<{ exif: PhotoExif; capturedDate: string; embedExif: EmbedExif | null }> {
+): Promise<{
+  exif: PhotoExif
+  capturedDate: string
+  coordinates?: PhotoCoordinates
+  embedExif: EmbedExif | null
+}> {
   try {
     const raw = asObj(
       await exifr.parse(buffer, {
@@ -330,7 +337,15 @@ async function extractSafeExif(
       offsetTimeOriginal,
     })
 
-    return { exif, capturedDate: ts.date, embedExif }
+    const gps = await exifr.gps(buffer).catch(() => null)
+    const coordinates =
+      gps && typeof gps.latitude === 'number' && typeof gps.longitude === 'number'
+        ? sanitizeCoordinates({ lat: gps.latitude, lng: gps.longitude })
+        : undefined
+
+    // Note: GPS is intentionally NEVER added to `embedExif` so downloadable
+    // derivatives stay free of EXIF GPS (IFD3) metadata.
+    return { exif, capturedDate: ts.date, coordinates, embedExif }
   } catch {
     return { exif: {}, capturedDate: '', embedExif: null }
   }
@@ -388,7 +403,12 @@ export async function processImageUpload(
   const width = rotated ? rawH : rawW
   const height = rotated ? rawW : rawH
 
-  const { exif, capturedDate: exifDate, embedExif } = await extractSafeExif(inputBuffer)
+  const {
+    exif,
+    capturedDate: exifDate,
+    coordinates,
+    embedExif,
+  } = await extractSafeExif(inputBuffer)
   let capturedDate = exifDate
   let finalEmbedExif = embedExif
 
@@ -440,6 +460,7 @@ export async function processImageUpload(
     height,
     exif,
     capturedDate,
+    ...(coordinates ? { coordinates } : {}),
     blurhash,
     variants: {
       '640.jpg': buf640,

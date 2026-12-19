@@ -9,7 +9,12 @@ import type {
   PublishedPhoto,
   WorkingCatalog,
 } from './types'
-import { sanitizeExif, sanitizeLocation, sanitizeTags } from './validation'
+import {
+  sanitizeCoordinates,
+  sanitizeExif,
+  sanitizeLocation,
+  sanitizeTags,
+} from './validation'
 
 export interface PublicationPlan {
   publicCatalog: PublicCatalog
@@ -76,6 +81,8 @@ function toBasePhoto(photo: PhotoRecord): ProtectedPhotoRecord {
   if (photo.updatedAt) record.updatedAt = photo.updatedAt
   const location = sanitizeLocation(photo.location)
   if (location) record.location = location
+  const coordinates = sanitizeCoordinates(photo.coordinates)
+  if (coordinates) record.coordinates = coordinates
   if (photo.blurhash) record.blurhash = photo.blurhash
   if (photo.kind === 'video') {
     record.kind = 'video'

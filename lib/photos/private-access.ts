@@ -472,6 +472,7 @@ export function buildPrivateCatalog(
     if (!isVideo) item.medium = `${mediaPrefix}/${photoId}/1280.jpg`
     if (source.updatedAt) item.updatedAt = source.updatedAt
     if (source.location) item.location = source.location
+    if (source.coordinates) item.coordinates = source.coordinates
     if (source.blurhash) item.blurhash = source.blurhash
     if (source.kind) item.kind = source.kind
     if (isVideo && source.duration) item.duration = source.duration
