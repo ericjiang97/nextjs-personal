@@ -58,7 +58,7 @@ echo "ALBUM_SESSION_SECRET=$(openssl rand -hex 32)" >> .env.local
 
 ### Ingesting photos & videos
 
-Images (JPEG/PNG, up to 30 MiB / 40 MP / 16,000 px) are auto-oriented, PNG alpha is flattened onto white, **GPS, serial numbers, MakerNote, owner/copyright, XMP, and IPTC are stripped**, while safe camera EXIF fields (make, model, lens, ISO, shutter, aperture, focal length, `DateTimeOriginal`, `OffsetTimeOriginal`) are extracted into the catalog and preserved in the generated `640.jpg` / `1280.jpg` / `2560.jpg` EXIF IFD (without upscaling), alongside a 4×3 blurhash.
+Images (JPEG/PNG/WebP in Studio, JPEG/PNG in CLI, up to 30 MiB / 40 MP / 16,000 px) are auto-oriented, PNG alpha is flattened onto white, and **GPS, serial numbers, MakerNote, owner/copyright, XMP, and IPTC are stripped from the output JPEGs**. Safe camera EXIF fields (make, model, lens, ISO, shutter, aperture, focal length, `DateTimeOriginal`, `OffsetTimeOriginal`) are extracted into the catalog and preserved in the generated `640.jpg` / `1280.jpg` / `2560.jpg` EXIF IFD (without upscaling), alongside a 4×3 blurhash. If GPS coordinates are present in EXIF/XMP, they are **rounded to 2 decimal places (~1 km)** and stored only in the catalog JSON (never embedded in downloaded JPEGs), and can be edited or cleared anytime in `/studio/photos` or via `--coords lat,lng` / `--clear-coords`.
 
 Videos (MP4/MOV, up to 512 MiB / 10 min) require `ffmpeg` and `ffprobe` on `PATH` and are transcoded to metadata-stripped H.264/AAC faststart MP4 (max 1080p @ 30 fps) plus three JPEG poster frames.
 

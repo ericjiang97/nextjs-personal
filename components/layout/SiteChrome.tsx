@@ -12,6 +12,10 @@ function isPlacesPath(path: string) {
   return path === '/places' || path.startsWith('/places/')
 }
 
+function isPhotosPath(path: string) {
+  return path === '/photos' || path.startsWith('/photos/')
+}
+
 export default function SiteChrome({
   children,
   isDraftMode,
@@ -23,6 +27,7 @@ export default function SiteChrome({
   const router = useRouter()
   const isStudio = pathname.startsWith('/studio')
   const isPlaces = isPlacesPath(pathname)
+  const isPhotos = isPhotosPath(pathname)
 
   const [compressingFrom, setCompressingFrom] = useState<string | null>(null)
   const navTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -160,7 +165,13 @@ export default function SiteChrome({
   }
 
   return (
-    <div className="flex min-h-screen flex-1 flex-col justify-between">
+    <div
+      className={
+        isPhotos
+          ? 'flex min-h-screen flex-1 flex-col justify-between bg-[#fafafa] text-neutral-950 dark:bg-[#09090b] dark:text-neutral-100 [&_footer]:mt-0 [&_footer]:border-neutral-200/90 [&_footer]:bg-[#fafafa] [&_footer]:backdrop-blur-none dark:[&_footer]:border-white/[0.08] dark:[&_footer]:bg-[#09090b]'
+          : 'flex min-h-screen flex-1 flex-col justify-between'
+      }
+    >
       <NavBar />
       {children}
       <Footer />

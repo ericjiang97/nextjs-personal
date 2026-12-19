@@ -1,7 +1,6 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import PrivateAlbumView from '../../../../components/photos/PrivateAlbumView'
-import MainLayout from '../../../../containers/MainLayout'
 import {
   AccessError,
   getCurrentProtectedAlbum,
@@ -42,41 +41,31 @@ export default async function PrivateAlbumPage({
       notFound()
     }
     return (
-      <MainLayout
-        pageTitle="Private album"
-        pageMeta={{ description: 'Protected photo album.' }}
-      >
-        <section className="flex min-h-[60vh] items-center justify-center">
-          <div className="max-w-sm rounded-3xl border border-neutral-200/70 bg-white/70 p-8 text-center backdrop-blur-xl dark:border-white/[0.08] dark:bg-neutral-900/60">
-            <h1 className="text-2xl font-extrabold tracking-tight text-neutral-950 dark:text-white">
-              Private album
-            </h1>
-            <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-400">
-              This album is temporarily unavailable.
-            </p>
-          </div>
-        </section>
-      </MainLayout>
+      <main className="flex min-h-[calc(100vh-12rem)] flex-1 items-center justify-center bg-[#fafafa] px-4 py-12 dark:bg-[#09090b]">
+        <div className="max-w-sm rounded-2xl border border-neutral-200 bg-white p-8 text-center dark:border-neutral-800 dark:bg-neutral-950">
+          <h1 className="text-xl font-semibold tracking-tight text-neutral-950 dark:text-white">
+            Private album
+          </h1>
+          <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-400">
+            This album is temporarily unavailable.
+          </p>
+        </div>
+      </main>
     )
   }
 
   if (!isSessionSecretConfigured()) {
     return (
-      <MainLayout
-        pageTitle="Private album"
-        pageMeta={{ description: 'Protected photo album.' }}
-      >
-        <section className="flex min-h-[60vh] items-center justify-center">
-          <div className="max-w-sm rounded-3xl border border-neutral-200/70 bg-white/70 p-8 text-center backdrop-blur-xl dark:border-white/[0.08] dark:bg-neutral-900/60">
-            <h1 className="text-2xl font-extrabold tracking-tight text-neutral-950 dark:text-white">
-              Private album
-            </h1>
-            <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-400">
-              Private album access is not configured yet.
-            </p>
-          </div>
-        </section>
-      </MainLayout>
+      <main className="flex min-h-[calc(100vh-12rem)] flex-1 items-center justify-center bg-[#fafafa] px-4 py-12 dark:bg-[#09090b]">
+        <div className="max-w-sm rounded-2xl border border-neutral-200 bg-white p-8 text-center dark:border-neutral-800 dark:bg-neutral-950">
+          <h1 className="text-xl font-semibold tracking-tight text-neutral-950 dark:text-white">
+            Private album
+          </h1>
+          <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-400">
+            Private album access is not configured yet.
+          </p>
+        </div>
+      </main>
     )
   }
 

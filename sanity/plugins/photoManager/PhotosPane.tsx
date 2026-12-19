@@ -27,6 +27,7 @@ import { adminMediaUrl } from './api'
 import type {
   AdminAlbum,
   AdminCatalog,
+  PhotoCoordinates,
   PhotoExif,
   PhotoRecord,
   UploadQueueItem,
@@ -47,6 +48,7 @@ interface PhotosPaneProps {
       caption?: string
       alt?: string
       location?: string
+      coordinates?: PhotoCoordinates | null
       tags?: string[]
       capturedDate?: string
       exif?: PhotoExif
@@ -514,6 +516,7 @@ interface PhotoInspectorProps {
     caption?: string
     alt?: string
     location?: string
+    coordinates?: PhotoCoordinates | null
     tags?: string[]
     capturedDate?: string
     exif?: PhotoExif
@@ -543,6 +546,13 @@ function PhotoInspector({
   const [caption, setCaption] = useState(photo.caption)
   const [alt, setAlt] = useState(photo.alt)
   const [location, setLocation] = useState(photo.location || '')
+  const [latText, setLatText] = useState(
+    photo.coordinates ? String(photo.coordinates.lat) : ''
+  )
+  const [lngText, setLngText] = useState(
+    photo.coordinates ? String(photo.coordinates.lng) : ''
+  )
+  const [coordsError, setCoordsError] = useState<string | null>(null)
   const [capturedDate, setCapturedDate] = useState(photo.capturedDate || '')
   const [tagsText, setTagsText] = useState(photo.tags.join(', '))
   const [albumIds, setAlbumIds] = useState<string[]>(initialAlbumIds)
@@ -560,10 +570,15 @@ function PhotoInspector({
     [tagsText]
   )
 
+  const initialLat = photo.coordinates ? String(photo.coordinates.lat) : ''
+  const initialLng = photo.coordinates ? String(photo.coordinates.lng) : ''
+
   const isDirty = useMemo(() => {
     if (caption.trim() !== photo.caption) return true
     if (alt.trim() !== photo.alt) return true
     if (location.trim() !== (photo.location || '')) return true
+    if (latText.trim() !== initialLat) return true
+    if (lngText.trim() !== initialLng) return true
     if (capturedDate.trim() !== (photo.capturedDate || '')) return true
     if (parsedTags.join('|') !== photo.tags.join('|')) return true
     if ([...albumIds].sort().join('|') !== [...initialAlbumIds].sort().join('|')) {
@@ -586,6 +601,10 @@ function PhotoInspector({
     capturedDate,
     exif,
     initialAlbumIds,
+    initialLat,
+    initialLng,
+    latText,
+    lngText,
     location,
     parsedTags,
     photo,
@@ -594,12 +613,41 @@ function PhotoInspector({
   const handleSave = async (e?: React.FormEvent) => {
     e?.preventDefault()
     if (!isDirty || saving) return
+    const latTrim = latText.trim()
+    const lngTrim = lngText.trim()
+    let coordinatesPatch: PhotoCoordinates | null | undefined
+    if (latTrim !== initialLat || lngTrim !== initialLng) {
+      if (!latTrim && !lngTrim) {
+        coordinatesPatch = null
+      } else if (!latTrim || !lngTrim) {
+        setCoordsError('Enter both latitude and longitude, or clear both.')
+        return
+      } else {
+        const lat = Number(latTrim)
+        const lng = Number(lngTrim)
+        if (
+          !Number.isFinite(lat) ||
+          !Number.isFinite(lng) ||
+          lat < -90 ||
+          lat > 90 ||
+          lng < -180 ||
+          lng > 180 ||
+          (lat === 0 && lng === 0)
+        ) {
+          setCoordsError('Enter valid lat (-90 to 90) and lng (-180 to 180).')
+          return
+        }
+        coordinatesPatch = { lat, lng }
+      }
+    }
+    setCoordsError(null)
     setSaving(true)
     try {
       await onSave({
         caption: caption.trim(),
         alt: alt.trim(),
         location: location.trim(),
+        ...(coordinatesPatch !== undefined ? { coordinates: coordinatesPatch } : {}),
         capturedDate: capturedDate.trim(),
         tags: parsedTags,
         exif,
@@ -755,6 +803,66 @@ function PhotoInspector({
               placeholder="City, Country"
             />
           </label>
+        </div>
+
+        <div className="pm-field">
+          <div className="pm-row-between">
+            <span className="pm-label">Coordinates (approx. ~1 km)</span>
+            {(latText || lngText) && (
+              <button
+                type="button"
+                className="pm-btn"
+                data-size="sm"
+                style={{ padding: '1px 6px', fontSize: 11 }}
+                onClick={() => {
+                  setLatText('')
+                  setLngText('')
+                  setCoordsError(null)
+                }}
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          <div className="pm-grid-2">
+            <input
+              type="number"
+              step="any"
+              min={-90}
+              max={90}
+              className="pm-input"
+              value={latText}
+              onChange={(e) => {
+                setLatText(e.target.value)
+                if (coordsError) setCoordsError(null)
+              }}
+              placeholder="Latitude"
+              aria-label="Latitude"
+            />
+            <input
+              type="number"
+              step="any"
+              min={-180}
+              max={180}
+              className="pm-input"
+              value={lngText}
+              onChange={(e) => {
+                setLngText(e.target.value)
+                if (coordsError) setCoordsError(null)
+              }}
+              placeholder="Longitude"
+              aria-label="Longitude"
+            />
+          </div>
+          {coordsError ? (
+            <span className="pm-muted" style={{ color: 'var(--pm-danger)', fontSize: 11 }}>
+              {coordsError}
+            </span>
+          ) : (
+            <span className="pm-muted" style={{ fontSize: 11 }}>
+              Rounded to 2 decimals on save; never embedded in downloaded JPEGs.
+            </span>
+          )}
         </div>
 
         <label className="pm-field">

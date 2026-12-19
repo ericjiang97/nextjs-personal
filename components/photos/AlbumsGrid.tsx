@@ -53,10 +53,10 @@ function AlbumCard({
         e.preventDefault()
         onOpen()
       }}
-      className="group block min-w-0 overflow-hidden rounded-2xl border border-neutral-200/70 bg-white/70 shadow-sm backdrop-blur-md transition-all duration-300 hover:-translate-y-0.5 hover:border-sky-500/40 hover:shadow-lg hover:shadow-sky-500/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:border-white/[0.08] dark:bg-neutral-900/60 dark:hover:border-sky-400/40"
+      className="group block min-w-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 dark:focus-visible:ring-white"
     >
       <div
-        className="relative aspect-[4/3] w-full overflow-hidden bg-neutral-100 bg-cover bg-center dark:bg-neutral-900"
+        className="relative aspect-[4/3] w-full overflow-hidden bg-neutral-200 bg-cover bg-center dark:bg-neutral-900"
         style={{
           backgroundImage: placeholder && !loaded ? `url("${placeholder}")` : undefined,
         }}
@@ -68,13 +68,13 @@ function AlbumCard({
             ref={imgRef}
             src={cover.thumbnail}
             srcSet={buildImageSrcSet(cover)}
-            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
             alt={cover.alt || album.title}
             loading="lazy"
             decoding="async"
             onLoad={() => setLoaded(true)}
             onError={() => setLoaded(true)}
-            className="h-full w-full object-cover transition-all duration-500 ease-out group-hover:scale-[1.03]"
+            className="h-full w-full object-cover transition-all duration-500 ease-out group-hover:scale-[1.025]"
             style={{ opacity: loaded ? 1 : 0 }}
           />
         ) : (
@@ -83,16 +83,16 @@ function AlbumCard({
           </div>
         )}
       </div>
-      <div className="p-4">
-        <h2 className="truncate text-lg leading-snug font-bold tracking-tight text-neutral-950 transition-colors group-hover:text-sky-600 dark:text-neutral-100 dark:group-hover:text-sky-400">
+      <div className="pt-2.5">
+        <h2 className="truncate text-[15px] leading-snug font-semibold tracking-tight text-neutral-950 transition-colors group-hover:text-neutral-600 dark:text-neutral-100 dark:group-hover:text-neutral-300">
           {album.title}
         </h2>
-        <p className="mt-1 text-xs font-medium text-neutral-500 dark:text-neutral-400">
+        <p className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
           {countLabel}
           {dateRange ? ` · ${dateRange}` : ''}
         </p>
         {album.description && (
-          <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-neutral-600 dark:text-neutral-400">
+          <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-neutral-600 dark:text-neutral-400">
             {album.description}
           </p>
         )}

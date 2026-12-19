@@ -28,6 +28,7 @@ import {
   isHexId,
   isRecord,
   parsePublicCatalog,
+  sanitizeCoordinates,
   sanitizeExif,
   sanitizeLocation,
   sanitizeTags,
@@ -131,9 +132,12 @@ function normalizePhotoRecord(raw: unknown): PhotoRecord | null {
     exif: sanitizeExif(raw.exif),
   }
   if (typeof raw.filename === 'string' && raw.filename) record.filename = raw.filename
+  if (typeof raw.updatedAt === 'string' && raw.updatedAt) record.updatedAt = raw.updatedAt
   if (raw.archived) record.archived = true
   const location = sanitizeLocation(raw.location)
   if (location) record.location = location
+  const coordinates = sanitizeCoordinates(raw.coordinates)
+  if (coordinates) record.coordinates = coordinates
   if (typeof raw.blurhash === 'string' && raw.blurhash) record.blurhash = raw.blurhash
   if (record.kind === 'video' && typeof raw.duration === 'number' && Number.isFinite(raw.duration)) {
     record.duration = raw.duration
@@ -572,15 +576,18 @@ export async function ingestAndAddPhoto(
     .replace(/[\r\n\0]/g, '')
     .slice(0, 180)
   const location = sanitizeLocation(options.location)
+  const nowIso = new Date().toISOString()
   const photo: PhotoRecord = {
     id,
     filename: safeFilename || `${id}.jpg`,
     alt: (options.alt || '').trim().slice(0, 1000),
     caption: (options.caption || '').trim().slice(0, 2000),
     ...(location ? { location } : {}),
+    ...(processed.coordinates ? { coordinates: processed.coordinates } : {}),
     tags: sanitizeTags(options.tags || []),
     published: Boolean(options.publish),
-    uploadedAt: new Date().toISOString(),
+    uploadedAt: nowIso,
+    updatedAt: nowIso,
     capturedDate: processed.capturedDate,
     width: processed.width,
     height: processed.height,

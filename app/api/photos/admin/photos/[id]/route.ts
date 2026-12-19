@@ -16,6 +16,7 @@ import { privateJson } from '../../../../../../lib/photos/private-access'
 import { getPhotoStorage } from '../../../../../../lib/photos/storage'
 import {
   isHexId,
+  sanitizeCoordinates,
   sanitizeExif,
   sanitizeLocation,
   sanitizeTags,
@@ -62,6 +63,20 @@ export async function PATCH(
         else delete photo.location
       } else {
         throw new AdminError(400, 'Invalid location.')
+      }
+    }
+    if (body.coordinates !== undefined) {
+      if (body.coordinates === null) {
+        delete photo.coordinates
+      } else {
+        const clean = sanitizeCoordinates(body.coordinates)
+        if (!clean) {
+          throw new AdminError(
+            400,
+            'Coordinates must include valid latitude (-90 to 90) and longitude (-180 to 180), and cannot be (0, 0).'
+          )
+        }
+        photo.coordinates = clean
       }
     }
     if (body.tags !== undefined) {
@@ -119,6 +134,7 @@ export async function PATCH(
       }
     }
 
+    photo.updatedAt = new Date().toISOString()
     await saveWorkingCatalog(working, storage)
     const catalog = await buildAdminCatalogResponse(working, storage)
     return privateJson({ photo, catalog })

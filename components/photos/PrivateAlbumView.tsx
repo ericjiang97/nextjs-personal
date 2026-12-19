@@ -2,7 +2,6 @@
 
 import React, { useCallback, useEffect, useState } from 'react'
 import { LockClosedIcon } from '@heroicons/react/24/outline'
-import MainLayout from '../../containers/MainLayout'
 import type { PublicCatalog } from '../../lib/photos/types'
 import PhotoGallery from './PhotoGallery'
 
@@ -221,92 +220,85 @@ export default function PrivateAlbumView({
   }
 
   return (
-    <MainLayout
-      pageTitle="Private album"
-      pageMeta={{ description: 'Protected photo album.' }}
-    >
-      <section className="flex min-h-[60vh] w-full items-center justify-center py-12">
-        <div className="relative w-full max-w-sm overflow-hidden rounded-3xl border border-neutral-200/70 bg-white/70 p-7 shadow-lg shadow-black/[0.04] backdrop-blur-xl dark:border-white/[0.08] dark:bg-neutral-900/60">
-          <div className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-sky-500/45 to-transparent" />
-
-          <div className="flex h-11 w-11 items-center justify-center rounded-full border border-sky-500/20 bg-sky-500/10 text-sky-600 dark:text-sky-400">
-            <LockClosedIcon className="h-5 w-5" aria-hidden="true" />
-          </div>
-
-          <h1 className="mt-4 text-2xl leading-tight font-extrabold tracking-tight text-neutral-950 dark:text-white">
-            Private album
-          </h1>
-
-          {state.kind === 'checking' && (
-            <p
-              role="status"
-              className="mt-2.5 text-sm text-neutral-600 dark:text-neutral-400"
-            >
-              Verifying access…
-            </p>
-          )}
-
-          {state.kind === 'error' && (
-            <p
-              role="alert"
-              className="mt-2.5 text-sm text-neutral-600 dark:text-neutral-400"
-            >
-              {state.message}
-            </p>
-          )}
-
-          {state.kind === 'locked' && access === 'link' && (
-            <p
-              role="alert"
-              className="mt-2.5 text-sm leading-relaxed text-neutral-600 dark:text-neutral-400"
-            >
-              {state.error ||
-                'A complete private share link is required to view this album.'}
-            </p>
-          )}
-
-          {state.kind === 'locked' && access === 'password' && (
-            <form onSubmit={handlePasswordSubmit} className="mt-4 space-y-3.5">
-              <p className="text-sm text-neutral-600 dark:text-neutral-400">
-                Enter the album password to view its photographs.
-              </p>
-              <div>
-                <label
-                  htmlFor="private-album-password"
-                  className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300"
-                >
-                  Password
-                </label>
-                <input
-                  id="private-album-password"
-                  name="password"
-                  type="password"
-                  autoComplete="current-password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  aria-describedby={formError ? 'private-album-error' : undefined}
-                  className="mt-1.5 block h-11 w-full rounded-xl border border-neutral-300/80 bg-white/80 px-3 text-sm text-neutral-950 focus:border-sky-500 focus:ring-1 focus:ring-sky-500 focus:outline-none dark:border-white/10 dark:bg-neutral-950/70 dark:text-white"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={submitting || !password}
-                className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-sky-500 px-4 text-sm font-semibold text-white shadow-md shadow-sky-500/20 transition-colors hover:bg-sky-600 disabled:opacity-50"
-              >
-                {submitting ? 'Unlocking…' : 'Unlock album'}
-              </button>
-              <p
-                id="private-album-error"
-                role="alert"
-                className="min-h-5 text-xs text-rose-600 dark:text-rose-400"
-              >
-                {formError || ''}
-              </p>
-            </form>
-          )}
+    <main className="flex min-h-[calc(100vh-12rem)] w-full flex-1 items-center justify-center bg-[#fafafa] px-4 py-12 dark:bg-[#09090b]">
+      <div className="w-full max-w-sm rounded-2xl border border-neutral-200 bg-white p-7 shadow-sm dark:border-neutral-800 dark:bg-neutral-950">
+        <div className="flex h-10 w-10 items-center justify-center rounded-full border border-neutral-200 bg-neutral-100 text-neutral-700 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-300">
+          <LockClosedIcon className="h-5 w-5" aria-hidden="true" />
         </div>
-      </section>
-    </MainLayout>
+
+        <h1 className="mt-4 text-xl leading-tight font-semibold tracking-tight text-neutral-950 dark:text-white">
+          Private album
+        </h1>
+
+        {state.kind === 'checking' && (
+          <p
+            role="status"
+            className="mt-2.5 text-sm text-neutral-600 dark:text-neutral-400"
+          >
+            Verifying access…
+          </p>
+        )}
+
+        {state.kind === 'error' && (
+          <p
+            role="alert"
+            className="mt-2.5 text-sm text-neutral-600 dark:text-neutral-400"
+          >
+            {state.message}
+          </p>
+        )}
+
+        {state.kind === 'locked' && access === 'link' && (
+          <p
+            role="alert"
+            className="mt-2.5 text-sm leading-relaxed text-neutral-600 dark:text-neutral-400"
+          >
+            {state.error ||
+              'A complete private share link is required to view this album.'}
+          </p>
+        )}
+
+        {state.kind === 'locked' && access === 'password' && (
+          <form onSubmit={handlePasswordSubmit} className="mt-4 space-y-3.5">
+            <p className="text-sm text-neutral-600 dark:text-neutral-400">
+              Enter the album password to view its photographs.
+            </p>
+            <div>
+              <label
+                htmlFor="private-album-password"
+                className="block text-xs font-medium text-neutral-700 dark:text-neutral-300"
+              >
+                Password
+              </label>
+              <input
+                id="private-album-password"
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                aria-describedby={formError ? 'private-album-error' : undefined}
+                className="mt-1.5 block h-11 w-full rounded-lg border border-neutral-300 bg-white px-3 text-sm text-neutral-950 focus:border-neutral-900 focus:ring-1 focus:ring-neutral-900 focus:outline-none dark:border-neutral-800 dark:bg-neutral-900 dark:text-white dark:focus:border-white dark:focus:ring-white"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={submitting || !password}
+              className="inline-flex h-11 w-full items-center justify-center rounded-lg bg-neutral-900 px-4 text-sm font-medium text-white transition-colors hover:bg-neutral-800 disabled:opacity-50 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200"
+            >
+              {submitting ? 'Unlocking…' : 'Unlock album'}
+            </button>
+            <p
+              id="private-album-error"
+              role="alert"
+              className="min-h-5 text-xs text-rose-600 dark:text-rose-400"
+            >
+              {formError || ''}
+            </p>
+          </form>
+        )}
+      </div>
+    </main>
   )
 }
