@@ -118,12 +118,12 @@ const PhotoTile = React.memo(function PhotoTile({
         ref={imgRef}
         src={photo.thumbnail}
         srcSet={srcSet}
-        sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+        sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
         width={photo.width}
         height={photo.height}
         alt={photo.alt || photo.caption || ''}
-        loading={index < 4 ? 'eager' : 'lazy'}
-        fetchPriority={index < 3 ? 'high' : 'auto'}
+        loading={index < 8 ? 'eager' : 'lazy'}
+        fetchPriority={index < 4 ? 'high' : 'auto'}
         decoding="async"
         data-loaded={loaded ? 'true' : 'false'}
         onLoad={() => setLoaded(true)}
@@ -225,13 +225,14 @@ export default function PhotoMasonry({
     if (!first) return
     const colWidth = first.getBoundingClientRect().width
     if (colWidth <= 0) return
-    const gap = Number.parseFloat(getComputedStyle(grid).columnGap) || 12
+    const gap = Number.parseFloat(getComputedStyle(grid).columnGap) || 3
+    const rowGap = Math.round(gap)
     const children = grid.children
     for (let i = 0; i < children.length; i++) {
       const tile = children[i] as HTMLElement
       const ratio = Number(tile.dataset.ratio) || 4 / 3
       const height = Math.max(1, Math.round(colWidth / ratio))
-      const span = Math.max(1, Math.ceil(colWidth / ratio + gap))
+      const span = Math.max(1, height + rowGap)
       const nextSpan = `span ${span}`
       const nextHeight = `${height}px`
       if (tile.style.gridRowEnd !== nextSpan) tile.style.gridRowEnd = nextSpan
@@ -275,7 +276,7 @@ export default function PhotoMasonry({
       ref={gridRef}
       className="photowall-stream"
       data-density={density}
-      aria-label="Photostream"
+      aria-label="Photowall"
     >
       {photos.map((photo, index) => (
         <PhotoTile

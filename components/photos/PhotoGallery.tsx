@@ -13,8 +13,6 @@ import type {
   PublishedAlbum,
   PublishedPhoto,
 } from '../../lib/photos/types'
-import MainLayout from '../../containers/MainLayout'
-import SmallHeroBanner from '../SmallHeroBanner'
 import AlbumsGrid from './AlbumsGrid'
 import FloatingGalleryNav, { type GalleryView } from './FloatingGalleryNav'
 import PhotoLightbox from './PhotoLightbox'
@@ -346,88 +344,99 @@ export default function PhotoGallery({
       ? activeAlbum.title
       : view === 'albums'
         ? 'Albums'
-        : 'Photos'
-
-  const subtitle = useMemo(() => {
-    if (view === 'album' && activeAlbum) {
-      return activeAlbum.description || formatAlbumDateRange(displayedPhotos)
-    }
-    if (view === 'albums') {
-      return catalog.albums.length > 0
-        ? `${catalog.albums.length} curated collection${catalog.albums.length === 1 ? '' : 's'}`
-        : 'Curated photo collections'
-    }
-    return 'Photographs from travels and everyday moments.'
-  }, [activeAlbum, catalog.albums.length, displayedPhotos, view])
-
-  const badge = privateMode
-    ? 'Private Album'
-    : view === 'album'
-      ? 'Album'
-      : view === 'albums'
-        ? 'Collections'
         : 'Photowall'
 
+  const albumMeta = useMemo(() => {
+    if (view !== 'album' || !activeAlbum) return ''
+    const parts: string[] = []
+    if (displayedPhotos.length > 0) {
+      parts.push(
+        `${displayedPhotos.length} item${displayedPhotos.length === 1 ? '' : 's'}`
+      )
+    }
+    const range = formatAlbumDateRange(displayedPhotos)
+    if (range) parts.push(range)
+    return parts.join(' · ')
+  }, [activeAlbum, displayedPhotos, view])
+
+  const albumsMeta =
+    catalog.albums.length > 0
+      ? `${catalog.albums.length} collection${catalog.albums.length === 1 ? '' : 's'}`
+      : 'Curated photo collections'
+
   const openPhoto = openIndex >= 0 ? displayedPhotos[openIndex] : null
+  const isAlbumView = view === 'album' && Boolean(activeAlbum)
 
   return (
     <>
-      <MainLayout
-        pageTitle={heading}
-        pageMeta={{
-          description: subtitle || 'Photographs and albums by Eric Jiang.',
-          endpoint: '/photos',
-        }}
-        customHero={
-          <SmallHeroBanner
-            badge={badge}
-            title={heading}
-            description={subtitle}
-          />
-        }
+      <main
+        className="photowall-root relative flex min-h-[calc(100vh-5rem)] w-full flex-1 flex-col bg-[#fafafa] pt-2 text-neutral-950 dark:bg-[#09090b] dark:text-neutral-100"
+        aria-label={heading}
       >
-        <section className="photowall-root w-full" aria-label={heading}>
-          {(activeTag || (privateMode && onLockAlbum)) && (
-            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                {activeTag && (
-                  <button
-                    type="button"
-                    onClick={() => setActiveTag(null)}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-sky-500/30 bg-sky-500/15 px-3.5 py-1.5 text-xs font-semibold text-sky-700 transition-colors hover:bg-sky-500/25 dark:border-sky-400/30 dark:text-sky-200"
-                  >
-                    <span>#{activeTag}</span>
-                    <XMarkIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span className="sr-only">Clear tag filter</span>
-                  </button>
-                )}
-              </div>
+        {view === 'stream' && !privateMode && (
+          <h1 className="sr-only">Photowall</h1>
+        )}
 
-              {privateMode && onLockAlbum && (
-                <button
-                  type="button"
-                  disabled={locking}
-                  onClick={async () => {
-                    setLocking(true)
-                    try {
-                      await onLockAlbum()
-                    } finally {
-                      setLocking(false)
-                    }
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200/80 bg-white/80 px-4 py-1.5 text-xs font-semibold text-neutral-700 backdrop-blur-md transition-colors hover:border-sky-500/40 hover:text-neutral-950 disabled:opacity-50 dark:border-white/10 dark:bg-neutral-900/70 dark:text-neutral-200 dark:hover:text-white"
-                >
-                  <LockClosedIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{locking ? 'Locking…' : 'Lock album'}</span>
-                </button>
+        {isAlbumView && activeAlbum && (
+          <header className="flex flex-wrap items-end justify-between gap-4 px-4 pt-4 pb-3.5 sm:px-6 lg:px-8">
+            <div className="min-w-0">
+              {privateMode && (
+                <p className="mb-1 text-[11px] font-semibold tracking-[0.12em] text-neutral-500 uppercase dark:text-neutral-400">
+                  Private album
+                </p>
+              )}
+              <h1 className="text-2xl leading-tight font-semibold tracking-tight text-neutral-950 sm:text-3xl dark:text-white">
+                {activeAlbum.title}
+              </h1>
+              {(activeAlbum.description || albumMeta) && (
+                <p className="mt-1 max-w-2xl text-sm text-neutral-600 dark:text-neutral-400">
+                  {activeAlbum.description}
+                  {activeAlbum.description && albumMeta ? ' · ' : ''}
+                  {albumMeta}
+                </p>
               )}
             </div>
-          )}
 
+            {privateMode && onLockAlbum && (
+              <button
+                type="button"
+                disabled={locking}
+                onClick={async () => {
+                  setLocking(true)
+                  try {
+                    await onLockAlbum()
+                  } finally {
+                    setLocking(false)
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full border border-neutral-300 bg-white px-3.5 py-1.5 text-xs font-medium text-neutral-700 transition-colors hover:border-neutral-400 hover:text-neutral-950 disabled:opacity-50 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:border-neutral-700 dark:hover:text-white"
+              >
+                <LockClosedIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{locking ? 'Locking…' : 'Lock album'}</span>
+              </button>
+            )}
+          </header>
+        )}
+
+        {activeTag && (
+          <div className="px-3 pt-1 pb-2.5 sm:px-4">
+            <button
+              type="button"
+              onClick={() => setActiveTag(null)}
+              className="inline-flex items-center gap-1.5 rounded-full border border-neutral-300 bg-white px-3 py-1 text-xs font-medium text-neutral-800 transition-colors hover:border-neutral-400 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:border-neutral-700"
+            >
+              <span>#{activeTag}</span>
+              <XMarkIcon className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="sr-only">Clear tag filter</span>
+            </button>
+          </div>
+        )}
+
+        <div className="flex w-full flex-1 flex-col">
           {loadError ? (
             <div
               role="status"
-              className="mx-auto my-20 max-w-md rounded-2xl border border-neutral-200/70 bg-white/70 p-8 text-center backdrop-blur-md dark:border-white/[0.08] dark:bg-neutral-900/60"
+              className="m-auto my-24 max-w-sm px-6 text-center"
             >
               <p className="text-base font-semibold text-neutral-900 dark:text-neutral-100">
                 The photographs could not be loaded right now.
@@ -437,20 +446,31 @@ export default function PhotoGallery({
               </p>
             </div>
           ) : view === 'albums' && !privateMode ? (
-            <AlbumsGrid
-              albums={catalog.albums}
-              photosById={photosById}
-              onOpenAlbum={handleOpenAlbum}
-            />
+            <div className="mx-auto w-full max-w-[1600px] flex-1 px-4 pt-5 pb-6 sm:px-6 lg:px-8">
+              <header className="mb-6 flex items-baseline gap-3">
+                <h1 className="text-2xl font-semibold tracking-tight text-neutral-950 sm:text-3xl dark:text-white">
+                  Albums
+                </h1>
+                <span className="text-sm text-neutral-500 dark:text-neutral-400">
+                  {albumsMeta}
+                </span>
+              </header>
+              <AlbumsGrid
+                albums={catalog.albums}
+                photosById={photosById}
+                onOpenAlbum={handleOpenAlbum}
+              />
+            </div>
           ) : displayedPhotos.length === 0 ? (
             <div
               role="status"
-              className="mx-auto my-20 flex max-w-md flex-col items-center rounded-2xl border border-neutral-200/70 bg-white/70 p-10 text-center backdrop-blur-md dark:border-white/[0.08] dark:bg-neutral-900/60"
+              className="m-auto my-24 flex max-w-sm flex-col items-center px-6 text-center"
             >
-              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-sky-500/10 text-sky-600 dark:text-sky-400">
-                <PhotoIcon className="h-6 w-6" aria-hidden="true" />
-              </div>
-              <p className="mt-4 text-base font-semibold text-neutral-900 dark:text-neutral-100">
+              <PhotoIcon
+                className="h-8 w-8 text-neutral-400 dark:text-neutral-600"
+                aria-hidden="true"
+              />
+              <p className="mt-3 text-base font-medium text-neutral-900 dark:text-neutral-100">
                 {activeTag
                   ? `No photographs tagged #${activeTag}.`
                   : 'No photographs published yet.'}
@@ -459,7 +479,7 @@ export default function PhotoGallery({
                 <button
                   type="button"
                   onClick={() => setActiveTag(null)}
-                  className="mt-3 rounded-full bg-sky-500 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-sky-600"
+                  className="mt-3 rounded-full bg-neutral-900 px-4 py-1.5 text-xs font-medium text-white transition-colors hover:bg-neutral-800 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200"
                 >
                   Show all photos
                 </button>
@@ -475,25 +495,25 @@ export default function PhotoGallery({
               }
             />
           )}
+        </div>
 
-          <FloatingGalleryNav
-            view={view}
-            photoCount={
-              privateMode ? displayedPhotos.length : catalog.photos.length
-            }
-            albumCount={privateMode ? 0 : catalog.albums.length}
-            density={density}
-            privateMode={privateMode}
-            onSelectStream={handleSelectStream}
-            onSelectAlbums={handleSelectAlbums}
-            onToggleDensity={() =>
-              setDensity((d) =>
-                d === 'comfortable' ? 'compact' : 'comfortable'
-              )
-            }
-          />
-        </section>
-      </MainLayout>
+        <FloatingGalleryNav
+          view={view}
+          photoCount={
+            privateMode ? displayedPhotos.length : catalog.photos.length
+          }
+          albumCount={privateMode ? 0 : catalog.albums.length}
+          density={density}
+          privateMode={privateMode}
+          onSelectStream={handleSelectStream}
+          onSelectAlbums={handleSelectAlbums}
+          onToggleDensity={() =>
+            setDensity((d) =>
+              d === 'comfortable' ? 'compact' : 'comfortable'
+            )
+          }
+        />
+      </main>
 
       {openPhoto && (
         <PhotoLightbox

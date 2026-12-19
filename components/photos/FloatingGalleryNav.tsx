@@ -39,17 +39,16 @@ export default function FloatingGalleryNav({
   return (
     <nav
       aria-label="Gallery navigation"
-      className="pointer-events-none sticky bottom-[max(20px,env(safe-area-inset-bottom))] z-40 mt-10 flex w-full justify-center px-4"
+      className="pointer-events-none sticky bottom-[max(18px,env(safe-area-inset-bottom))] z-40 my-6 flex w-full justify-center px-4"
     >
-      <div className="photowall-nav-dock pointer-events-auto inline-flex items-center gap-1 rounded-full p-1.5">
-        <div className="pointer-events-none absolute inset-x-8 -top-px h-px bg-gradient-to-r from-transparent via-sky-500/45 to-transparent" />
+      <div className="photowall-nav-dock pointer-events-auto inline-flex items-center gap-1 rounded-full p-1">
         {!privateMode && (
           <>
             {view === 'album' && (
               <button
                 type="button"
                 onClick={onSelectAlbums}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-neutral-700 transition-colors hover:bg-neutral-100 hover:text-neutral-950 focus-visible:outline-2 focus-visible:outline-sky-500 dark:text-neutral-300 dark:hover:bg-white/[0.06] dark:hover:text-white"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-neutral-700 transition-colors hover:bg-neutral-200/70 hover:text-neutral-950 focus-visible:outline-2 focus-visible:outline-neutral-900 dark:text-neutral-300 dark:hover:bg-white/10 dark:hover:text-white dark:focus-visible:outline-white"
               >
                 <ArrowLeftIcon className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Albums</span>
@@ -65,18 +64,18 @@ export default function FloatingGalleryNav({
                 e.preventDefault()
                 onSelectStream()
               }}
-              className={`inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-sky-500 ${
+              className={`inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-neutral-900 dark:focus-visible:outline-white ${
                 view === 'stream'
-                  ? 'border border-sky-500/30 bg-gradient-to-r from-sky-500/15 via-indigo-500/15 to-purple-500/15 text-neutral-950 dark:border-sky-400/30 dark:from-sky-400/20 dark:via-indigo-400/20 dark:to-purple-400/20 dark:text-white'
-                  : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-950 dark:text-neutral-400 dark:hover:bg-white/[0.06] dark:hover:text-neutral-100'
+                  ? 'bg-neutral-900 text-white dark:bg-white dark:text-neutral-950'
+                  : 'text-neutral-600 hover:bg-neutral-200/70 hover:text-neutral-950 dark:text-neutral-400 dark:hover:bg-white/10 dark:hover:text-white'
               }`}
             >
-              <span>Photostream</span>
+              <span>Photowall</span>
               {photoCount > 0 && (
                 <span
                   className={`text-xs tabular-nums ${
                     view === 'stream'
-                      ? 'text-sky-600 dark:text-sky-300'
+                      ? 'text-neutral-300 dark:text-neutral-600'
                       : 'text-neutral-400 dark:text-neutral-500'
                   }`}
                 >
@@ -95,17 +94,17 @@ export default function FloatingGalleryNav({
                   e.preventDefault()
                   onSelectAlbums()
                 }}
-                className={`inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-sky-500 ${
+                className={`inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-neutral-900 dark:focus-visible:outline-white ${
                   view === 'albums' || view === 'album'
-                    ? 'border border-sky-500/30 bg-gradient-to-r from-sky-500/15 via-indigo-500/15 to-purple-500/15 text-neutral-950 dark:border-sky-400/30 dark:from-sky-400/20 dark:via-indigo-400/20 dark:to-purple-400/20 dark:text-white'
-                    : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-950 dark:text-neutral-400 dark:hover:bg-white/[0.06] dark:hover:text-neutral-100'
+                    ? 'bg-neutral-900 text-white dark:bg-white dark:text-neutral-950'
+                    : 'text-neutral-600 hover:bg-neutral-200/70 hover:text-neutral-950 dark:text-neutral-400 dark:hover:bg-white/10 dark:hover:text-white'
                 }`}
               >
                 <span>Albums</span>
                 <span
                   className={`text-xs tabular-nums ${
                     view === 'albums' || view === 'album'
-                      ? 'text-sky-600 dark:text-sky-300'
+                      ? 'text-neutral-300 dark:text-neutral-600'
                       : 'text-neutral-400 dark:text-neutral-500'
                   }`}
                 >
@@ -121,7 +120,7 @@ export default function FloatingGalleryNav({
             {!privateMode && (
               <span
                 aria-hidden="true"
-                className="mx-0.5 h-5 w-px bg-neutral-200 dark:bg-white/10"
+                className="mx-0.5 h-5 w-px bg-neutral-300/80 dark:bg-white/15"
               />
             )}
             <button
@@ -135,7 +134,7 @@ export default function FloatingGalleryNav({
               title={
                 density === 'comfortable' ? 'Compact grid' : 'Larger grid'
               }
-              className="inline-flex h-9 w-9 items-center justify-center rounded-full text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-neutral-950 focus-visible:outline-2 focus-visible:outline-sky-500 dark:text-neutral-400 dark:hover:bg-white/[0.06] dark:hover:text-white"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full text-neutral-600 transition-colors hover:bg-neutral-200/70 hover:text-neutral-950 focus-visible:outline-2 focus-visible:outline-neutral-900 dark:text-neutral-400 dark:hover:bg-white/10 dark:hover:text-white dark:focus-visible:outline-white"
             >
               {density === 'comfortable' ? (
                 <Squares2X2Icon className="h-[18px] w-[18px]" aria-hidden="true" />
