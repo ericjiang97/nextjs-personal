@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useTheme } from '../../providers/ThemeProvider'
 import type * as LeafletNS from 'leaflet'
 import 'leaflet/dist/leaflet.css'
@@ -141,6 +141,8 @@ function createPinHtml(primaryTag: PrimaryTag, isSelected: boolean): string {
   `
 }
 
+const emptySubscribe = () => () => {}
+
 export default function LeafletMap({
   pins,
   fitBoundsKey,
@@ -166,9 +168,15 @@ export default function LeafletMap({
   const [mapStylePref, setMapStylePref] = useState<MapStyleId>('auto')
   const [locating, setLocating] = useState(false)
 
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  )
+
   const effectiveStyle: Exclude<MapStyleId, 'auto'> =
     mapStylePref === 'auto'
-      ? resolvedTheme === 'dark'
+      ? !mounted || resolvedTheme === 'dark'
         ? 'dark'
         : 'light'
       : mapStylePref
