@@ -559,7 +559,7 @@ function AlbumEditor({
               value={access}
               onChange={(e) => setAccess(e.target.value as AlbumAccess)}
             >
-              <option value="public">Public (visible in /photos)</option>
+              <option value="public">Public (visible when published)</option>
               <option value="link">Private share link (#key=)</option>
               <option value="password">Password-protected</option>
             </select>
@@ -568,13 +568,22 @@ function AlbumEditor({
             <span className="pm-label">Visibility</span>
             <label
               className="pm-check-item"
-              style={{ height: 34, justifyContent: 'flex-start' }}
+              data-checked={published}
+              data-tone="success"
+              data-disabled={busy || saving || undefined}
+              style={{ minHeight: 34, justifyContent: 'flex-start' }}
             >
-              <input
-                type="checkbox"
-                checked={published}
-                onChange={(e) => setPublished(e.target.checked)}
-              />
+              <span className="pm-checkbox">
+                <input
+                  type="checkbox"
+                  checked={published}
+                  disabled={busy || saving}
+                  onChange={(e) => setPublished(e.target.checked)}
+                />
+                <span className="pm-checkbox-box" aria-hidden="true">
+                  <Check size={12} strokeWidth={3} />
+                </span>
+              </span>
               <span>Published (included on next Publish)</span>
             </label>
           </div>

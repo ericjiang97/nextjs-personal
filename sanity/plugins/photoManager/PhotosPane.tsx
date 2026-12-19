@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUpDown,
+  Check,
   ChevronDown,
   ChevronRight,
   Eye,
@@ -885,13 +886,24 @@ function PhotoInspector({
               {albums.map((album) => {
                 const checked = albumIds.includes(album.id)
                 return (
-                  <label key={album.id} className="pm-check-item">
+                  <label
+                    key={album.id}
+                    className="pm-check-item"
+                    data-checked={checked}
+                    data-disabled={busy || saving || undefined}
+                  >
                     <span className="pm-row" style={{ minWidth: 0 }}>
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => toggleAlbum(album.id)}
-                      />
+                      <span className="pm-checkbox">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          disabled={busy || saving}
+                          onChange={() => toggleAlbum(album.id)}
+                        />
+                        <span className="pm-checkbox-box" aria-hidden="true">
+                          <Check size={12} strokeWidth={3} />
+                        </span>
+                      </span>
                       <span
                         style={{
                           overflow: 'hidden',
