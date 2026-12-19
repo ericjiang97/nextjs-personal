@@ -21,11 +21,13 @@ import {
   formatCameraName,
   formatCaptureDate,
   formatDuration,
+  formatPhotoTimestamp,
   getDownloadUrl,
   getMediumUrl,
 } from '../../lib/photos/format'
 import type { PublishedPhoto } from '../../lib/photos/types'
 import { useBlurhash } from './useBlurhash'
+
 
 interface PhotoLightboxProps {
   photos: PublishedPhoto[]
@@ -288,6 +290,10 @@ export default function PhotoLightbox({
   if (!photo) return null
 
   const formattedDate = formatCaptureDate(photo.capturedDate)
+  const createdLabel = formatPhotoTimestamp(photo.uploadedAt)
+  const updatedIso = photo.updatedAt || photo.uploadedAt
+  const updatedLabel = formatPhotoTimestamp(updatedIso)
+  const hasDateInfo = Boolean(formattedDate || createdLabel || updatedLabel)
   const cameraName = formatCameraName(photo.exif)
   const lensName = photo.exif.lens || ''
 
@@ -308,11 +314,11 @@ export default function PhotoLightbox({
     detailFields.push({ label: 'Duration', value: formatDuration(photo.duration) })
   }
 
+  const hasPrimaryMeta = Boolean(cameraName || lensName || photo.location)
   const hasDetails =
-    Boolean(cameraName) ||
-    Boolean(lensName) ||
-    Boolean(photo.location) ||
+    hasPrimaryMeta ||
     detailFields.length > 0 ||
+    hasDateInfo ||
     photo.tags.length > 0
 
   const pillLabel =
@@ -450,7 +456,7 @@ export default function PhotoLightbox({
 
       {/* Collapsible center metadata / EXIF pill */}
       {(formattedDate || hasDetails) && (
-        <div className="photowall-info-card absolute top-[calc(max(16px,env(safe-area-inset-top))+52px)] left-1/2 z-30 w-[280px] max-w-[calc(100vw-32px)] -translate-x-1/2 overflow-hidden font-sans text-xs leading-relaxed lg:top-[20px]">
+        <div className="photowall-info-card absolute top-[calc(max(16px,env(safe-area-inset-top))+52px)] left-1/2 z-30 w-[296px] max-w-[calc(100vw-32px)] -translate-x-1/2 overflow-hidden font-sans text-xs leading-relaxed lg:top-[20px]">
           {hasDetails ? (
             <button
               type="button"
@@ -535,6 +541,66 @@ export default function PhotoLightbox({
                       </dd>
                     </div>
                   ))}
+                </dl>
+              )}
+
+              {hasDateInfo && (
+                <dl
+                  className={`space-y-[8px] ${
+                    hasPrimaryMeta || detailFields.length > 0
+                      ? 'mt-[12px] border-t border-white/15 pt-[12px]'
+                      : ''
+                  }`}
+                >
+                  <div className="flex items-baseline justify-between gap-3">
+                    <dt className="shrink-0 text-[10px] font-bold tracking-wider text-neutral-400 uppercase">
+                      Taken
+                    </dt>
+                    <dd className="text-right text-[12px] font-medium tabular-nums">
+                      {formattedDate ? (
+                        <time
+                          dateTime={photo.capturedDate}
+                          className="text-neutral-100"
+                        >
+                          {formattedDate}
+                        </time>
+                      ) : (
+                        <span className="text-neutral-400">Unknown</span>
+                      )}
+                    </dd>
+                  </div>
+                  {createdLabel && (
+                    <div className="flex items-baseline justify-between gap-3">
+                      <dt className="shrink-0 text-[10px] font-bold tracking-wider text-neutral-400 uppercase">
+                        Created
+                      </dt>
+                      <dd className="text-right text-[12px] font-medium whitespace-nowrap text-neutral-200 tabular-nums">
+                        <time
+                          dateTime={photo.uploadedAt}
+                          title={photo.uploadedAt}
+                          suppressHydrationWarning
+                        >
+                          {createdLabel}
+                        </time>
+                      </dd>
+                    </div>
+                  )}
+                  {updatedLabel && (
+                    <div className="flex items-baseline justify-between gap-3">
+                      <dt className="shrink-0 text-[10px] font-bold tracking-wider text-neutral-400 uppercase">
+                        Updated
+                      </dt>
+                      <dd className="text-right text-[12px] font-medium whitespace-nowrap text-neutral-200 tabular-nums">
+                        <time
+                          dateTime={updatedIso}
+                          title={updatedIso}
+                          suppressHydrationWarning
+                        >
+                          {updatedLabel}
+                        </time>
+                      </dd>
+                    </div>
+                  )}
                 </dl>
               )}
 

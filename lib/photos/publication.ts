@@ -73,6 +73,7 @@ function toBasePhoto(photo: PhotoRecord): ProtectedPhotoRecord {
     height: photo.height,
     exif: sanitizeExif(photo.exif),
   }
+  if (photo.updatedAt) record.updatedAt = photo.updatedAt
   const location = sanitizeLocation(photo.location)
   if (location) record.location = location
   if (photo.blurhash) record.blurhash = photo.blurhash

@@ -119,6 +119,7 @@ export async function PATCH(
       }
     }
 
+    photo.updatedAt = new Date().toISOString()
     await saveWorkingCatalog(working, storage)
     const catalog = await buildAdminCatalogResponse(working, storage)
     return privateJson({ photo, catalog })

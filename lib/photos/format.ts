@@ -25,6 +25,26 @@ export function formatCaptureDate(value: string | undefined): string {
   }).format(parsed)
 }
 
+/**
+ * Formats an ISO upload/update timestamp for display in the visitor's local
+ * timezone. Render inside `<time suppressHydrationWarning>` so SSR UTC output
+ * reconciles cleanly on hydration.
+ */
+export function formatPhotoTimestamp(value: string | undefined): string {
+  if (!value) return ''
+  const trimmed = value.trim()
+  if (!trimmed) return ''
+  const parsed = new Date(trimmed)
+  if (Number.isNaN(parsed.getTime()) || parsed.getTime() <= 0) return ''
+  return new Intl.DateTimeFormat('en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(parsed)
+}
+
 export function formatAlbumDateRange(photos: PublishedPhoto[]): string {
   const dates = photos
     .map((p) => p.capturedDate)

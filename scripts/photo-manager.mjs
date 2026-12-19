@@ -580,6 +580,7 @@ async function ingestImage(filePath, flags) {
   const ext = path.extname(filePath).toLowerCase() || '.jpg'
   copyFileSync(filePath, path.join(WORKING_ORIGINALS_DIR, `${id}${ext}`))
 
+  const nowIso = new Date().toISOString()
   return {
     id,
     filename: path.basename(filePath),
@@ -588,7 +589,8 @@ async function ingestImage(filePath, flags) {
     ...(trimMeta(flags.location) ? { location: trimMeta(flags.location) } : {}),
     tags: parseTags(flags.tags),
     published: Boolean(flags.publish),
-    uploadedAt: new Date().toISOString(),
+    uploadedAt: nowIso,
+    updatedAt: nowIso,
     capturedDate,
     width,
     height,
@@ -687,6 +689,7 @@ async function ingestVideo(filePath, flags) {
     const ext = path.extname(filePath).toLowerCase() || '.mp4'
     copyFileSync(filePath, path.join(WORKING_ORIGINALS_DIR, `${id}${ext}`))
 
+    const nowIso = new Date().toISOString()
     return {
       id,
       filename: path.basename(filePath),
@@ -695,7 +698,8 @@ async function ingestVideo(filePath, flags) {
       ...(trimMeta(flags.location) ? { location: trimMeta(flags.location) } : {}),
       tags: parseTags(flags.tags),
       published: Boolean(flags.publish),
-      uploadedAt: new Date().toISOString(),
+      uploadedAt: nowIso,
+      updatedAt: nowIso,
       capturedDate: flags.date ? String(flags.date) : '',
       width: posterMeta.width || 1280,
       height: posterMeta.height || 720,
@@ -760,6 +764,7 @@ function buildPublication(working, { nowIso, releaseId, publicMediaUrl }) {
       height: p.height,
       exif: p.exif || {},
     }
+    if (p.updatedAt) rec.updatedAt = p.updatedAt
     if (p.location) rec.location = p.location
     if (p.blurhash) rec.blurhash = p.blurhash
     if (p.kind === 'video') {
@@ -1255,6 +1260,7 @@ async function seedDemo() {
       tags: s.tags,
       published: s.pub,
       uploadedAt: new Date(Date.now() - (samples.length - i) * 3600_000).toISOString(),
+      updatedAt: new Date(Date.now() - (samples.length - i) * 3600_000).toISOString(),
       capturedDate: extractedDate,
       width,
       height,
@@ -1604,6 +1610,7 @@ async function main() {
     if (flags.unpublish) photo.published = false
     if (flags.archive) photo.archived = true
     if (flags.restore) delete photo.archived
+    photo.updatedAt = new Date().toISOString()
     saveWorkingCatalog(catalog)
     console.log(`Updated photo ${photo.id}.`)
     return

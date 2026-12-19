@@ -83,6 +83,7 @@ export function sanitizeLocation(input: unknown): string | undefined {
   return trimmed
 }
 
+
 export function sanitizeTags(input: unknown): string[] {
   if (!isStringArray(input)) return []
   const seen = new Set<string>()
@@ -160,6 +161,9 @@ function parsePublishedPhoto(raw: unknown): PublishedPhoto | null {
     exif: sanitizeExif(raw.exif),
     thumbnail: raw.thumbnail,
     src: raw.src,
+  }
+  if (typeof raw.updatedAt === 'string' && raw.updatedAt.length > 0) {
+    photo.updatedAt = raw.updatedAt
   }
   const location = sanitizeLocation(raw.location)
   if (location) photo.location = location
@@ -323,6 +327,12 @@ export function parseProtectedRelease(raw: unknown): ProtectedRelease | null {
       return null
     }
     if (
+      item.updatedAt !== undefined &&
+      typeof item.updatedAt !== 'string'
+    ) {
+      return null
+    }
+    if (
       item.location !== undefined &&
       typeof item.location !== 'string'
     ) {
@@ -353,6 +363,9 @@ export function parseProtectedRelease(raw: unknown): ProtectedRelease | null {
       width: item.width,
       height: item.height,
       exif: sanitizeExif(item.exif),
+    }
+    if (typeof item.updatedAt === 'string' && item.updatedAt.length > 0) {
+      photo.updatedAt = item.updatedAt
     }
     if (typeof item.location === 'string' && item.location.length > 0) {
       photo.location = item.location

@@ -131,6 +131,7 @@ function normalizePhotoRecord(raw: unknown): PhotoRecord | null {
     exif: sanitizeExif(raw.exif),
   }
   if (typeof raw.filename === 'string' && raw.filename) record.filename = raw.filename
+  if (typeof raw.updatedAt === 'string' && raw.updatedAt) record.updatedAt = raw.updatedAt
   if (raw.archived) record.archived = true
   const location = sanitizeLocation(raw.location)
   if (location) record.location = location
@@ -572,6 +573,7 @@ export async function ingestAndAddPhoto(
     .replace(/[\r\n\0]/g, '')
     .slice(0, 180)
   const location = sanitizeLocation(options.location)
+  const nowIso = new Date().toISOString()
   const photo: PhotoRecord = {
     id,
     filename: safeFilename || `${id}.jpg`,
@@ -580,7 +582,8 @@ export async function ingestAndAddPhoto(
     ...(location ? { location } : {}),
     tags: sanitizeTags(options.tags || []),
     published: Boolean(options.publish),
-    uploadedAt: new Date().toISOString(),
+    uploadedAt: nowIso,
+    updatedAt: nowIso,
     capturedDate: processed.capturedDate,
     width: processed.width,
     height: processed.height,

@@ -27,6 +27,7 @@ export interface PhotoRecord {
   published: boolean
   archived?: boolean
   uploadedAt: string
+  updatedAt?: string
   capturedDate: string
   width: number
   height: number
@@ -53,6 +54,7 @@ export interface PublishedPhoto {
   location?: string
   tags: string[]
   uploadedAt: string
+  updatedAt?: string
   capturedDate: string
   width: number
   height: number
@@ -120,6 +122,7 @@ export interface ProtectedPhotoRecord {
   location?: string
   tags: string[]
   uploadedAt: string
+  updatedAt?: string
   capturedDate: string
   width: number
   height: number
