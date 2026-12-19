@@ -14,12 +14,62 @@ import type {
   PublishedPhoto,
 } from '../../lib/photos/types'
 import AlbumsGrid from './AlbumsGrid'
-import FloatingGalleryNav, { type GalleryView } from './FloatingGalleryNav'
+import FloatingGalleryNav, {
+  type GalleryView,
+  type PhotoSort,
+} from './FloatingGalleryNav'
 import PhotoLightbox from './PhotoLightbox'
 import PhotoMasonry, { type GridDensity } from './PhotoMasonry'
 import './photos.css'
 
 const LIKED_STORAGE_KEY = 'ericj_liked_photos_v1'
+const NAME_COLLATOR = new Intl.Collator('en', {
+  numeric: true,
+  sensitivity: 'base',
+})
+
+function compareUploadDesc(a: PublishedPhoto, b: PublishedPhoto): number {
+  const ta = Date.parse(a.uploadedAt) || 0
+  const tb = Date.parse(b.uploadedAt) || 0
+  if (tb !== ta) return tb - ta
+  return b.id.localeCompare(a.id)
+}
+
+function compareByDate(a: PublishedPhoto, b: PublishedPhoto, dir: 1 | -1): number {
+  const da = a.capturedDate || ''
+  const db = b.capturedDate || ''
+  if (da && db) {
+    const cmp = da.localeCompare(db)
+    if (cmp !== 0) return cmp * dir
+  } else if (da || db) {
+    // Keep undated photos after dated ones regardless of direction.
+    return da ? -1 : 1
+  }
+  const ta = Date.parse(a.uploadedAt) || 0
+  const tb = Date.parse(b.uploadedAt) || 0
+  if (ta !== tb) return (ta - tb) * dir
+  return a.id.localeCompare(b.id) * dir
+}
+
+function photoSortName(photo: PublishedPhoto): string {
+  return (photo.caption || photo.alt || '').trim()
+}
+
+function compareByName(a: PublishedPhoto, b: PublishedPhoto, dir: 1 | -1): number {
+  const na = photoSortName(a)
+  const nb = photoSortName(b)
+  if (na && nb) {
+    const cmp = NAME_COLLATOR.compare(na, nb)
+    if (cmp !== 0) return cmp * dir
+  } else if (na || nb) {
+    // Keep unnamed photos after named ones regardless of direction.
+    return na ? -1 : 1
+  }
+  const da = a.capturedDate || ''
+  const db = b.capturedDate || ''
+  if (da !== db) return db.localeCompare(da)
+  return compareUploadDesc(a, b)
+}
 
 interface PhotoGalleryProps {
   catalog: PublicCatalog
@@ -90,6 +140,7 @@ export default function PhotoGallery({
   )
   const [activeTag, setActiveTag] = useState<string | null>(null)
   const [density, setDensity] = useState<GridDensity>('comfortable')
+  const [sort, setSort] = useState<PhotoSort>('date-desc')
   const [openPhotoId, setOpenPhotoId] = useState<string | null>(
     initialPhotoId && photosById.has(initialPhotoId) ? initialPhotoId : null
   )
@@ -124,10 +175,26 @@ export default function PhotoGallery({
     }
     if (activeTag) {
       const target = activeTag.toLowerCase()
-      return base.filter((p) => p.tags.some((t) => t.toLowerCase() === target))
+      base = base.filter((p) => p.tags.some((t) => t.toLowerCase() === target))
     }
-    return base
-  }, [activeAlbum, activeTag, catalog.photos, photosById, view])
+    const sorted = [...base]
+    switch (sort) {
+      case 'date-asc':
+        sorted.sort((a, b) => compareByDate(a, b, 1))
+        break
+      case 'name-asc':
+        sorted.sort((a, b) => compareByName(a, b, 1))
+        break
+      case 'name-desc':
+        sorted.sort((a, b) => compareByName(a, b, -1))
+        break
+      case 'date-desc':
+      default:
+        sorted.sort((a, b) => compareByDate(a, b, -1))
+        break
+    }
+    return sorted
+  }, [activeAlbum, activeTag, catalog.photos, photosById, sort, view])
 
   const openIndex = useMemo(() => {
     if (!openPhotoId) return -1
@@ -502,11 +569,14 @@ export default function PhotoGallery({
           photoCount={
             privateMode ? displayedPhotos.length : catalog.photos.length
           }
+          visiblePhotoCount={displayedPhotos.length}
           albumCount={privateMode ? 0 : catalog.albums.length}
           density={density}
+          sort={sort}
           privateMode={privateMode}
           onSelectStream={handleSelectStream}
           onSelectAlbums={handleSelectAlbums}
+          onChangeSort={setSort}
           onToggleDensity={() =>
             setDensity((d) =>
               d === 'comfortable' ? 'compact' : 'comfortable'
