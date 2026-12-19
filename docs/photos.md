@@ -33,7 +33,7 @@ Standard Sanity dataset assets served from `cdn.sanity.io` remain publicly reada
 
 Open `/studio` and choose **Photos** in the top navigation bar:
 
-- **Photos**: filter (`All`, `Public`, `Drafts`, `Archived`), search, drag-and-drop upload JPEG/PNG/WebP images (up to 30 MiB), edit caption/alt/location/date/tags/EXIF and album membership, publish/unpublish/archive/delete, and reorder the public photostream.
+- **Photos**: filter (`All`, `Public`, `Drafts`, `Archived`), search, drag-and-drop upload JPEG/PNG/WebP images (up to 30 MiB), edit caption/alt/location/date/tags/EXIF and album membership, toggle **Allow download** per photo (off by default — right-click is blocked and the download button is hidden unless enabled, which unlocks the download button and a custom right-click context menu; UI-level deterrence only, not DRM), publish/unpublish/archive/delete, and reorder the public photostream.
 - **Albums**: create/edit/delete albums, switch between `Public`, `Share link` (`#key=`), and `Password`, copy/open URLs, regenerate share links or rotate passwords, reorder or sort photos by date, pick a cover photo, and toggle published state.
 - **Publish**: syncs missing derivatives to the public/private stores, writes `releases/<releaseId>.json` before updating `index.json`, and clears the **Unpublished changes** indicator.
 - **Large uploads on Vercel**: in `vercel-blob` mode, uploads request a short-lived, pathname-pinned client token for `tmp/uploads/` in the private store (bypassing Vercel's 4.5 MB request body limit), then process with `sharp`/`exifr` and delete the temporary raw file immediately.
@@ -79,6 +79,8 @@ npm run photos -- list --archived
 npm run photos -- list --albums
 
 npm run photos -- photo <id> --caption "Updated caption" --camera "Fujifilm X100VI" --publish
+npm run photos -- photo <id> --downloadable
+npm run photos -- photo <id> --no-download
 npm run photos -- photo <id> --archive
 npm run photos -- photo <id> --restore
 

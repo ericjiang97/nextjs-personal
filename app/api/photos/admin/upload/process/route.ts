@@ -62,6 +62,7 @@ export async function POST(request: Request) {
       {
         filename: typeof body.filename === 'string' ? body.filename : `${uploadId}.${ext}`,
         publish: Boolean(body.publish),
+        downloadable: body.downloadable === true,
         albumId: albumId || undefined,
         caption: typeof body.caption === 'string' ? body.caption : '',
         alt: typeof body.alt === 'string' ? body.alt : '',

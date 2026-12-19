@@ -18,6 +18,7 @@ import FloatingGalleryNav, {
   type GalleryView,
   type PhotoSort,
 } from './FloatingGalleryNav'
+import PhotoContextMenu from './PhotoContextMenu'
 import PhotoLightbox from './PhotoLightbox'
 import PhotoMasonry, { type GridDensity } from './PhotoMasonry'
 import './photos.css'
@@ -151,8 +152,24 @@ export default function PhotoGallery({
   const [likedIds, setLikedIds] = useState<Set<string>>(() => new Set())
   const [likingId, setLikingId] = useState<string | null>(null)
   const [locking, setLocking] = useState(false)
+  const [contextMenu, setContextMenu] = useState<{
+    photo: PublishedPhoto
+    index?: number
+    album?: PublishedAlbum
+    x: number
+    y: number
+  } | null>(null)
 
   const lastTriggerRef = useRef<HTMLElement | null>(null)
+  const closeContextMenu = useCallback(() => setContextMenu(null), [])
+  const handleTileContextMenu = useCallback(
+    (photo: PublishedPhoto, idx: number, x: number, y: number) => {
+      if (photo.downloadable) {
+        setContextMenu({ photo, index: idx, x, y })
+      }
+    },
+    []
+  )
 
   const activeAlbum: PublishedAlbum | null = useMemo(() => {
     if (privateMode) return catalog.albums[0] ?? null
@@ -221,6 +238,7 @@ export default function PhotoGallery({
   useEffect(() => {
     if (privateMode) return
     const onPopState = () => {
+      setContextMenu(null)
       const pathname = window.location.pathname.replace(/\/+$/, '')
       const hash = window.location.hash
       if (pathname === '/photos') {
@@ -285,6 +303,7 @@ export default function PhotoGallery({
   )
 
   const handleSelectStream = useCallback(() => {
+    setContextMenu(null)
     setOpenPhotoId(null)
     setActiveAlbumSlug(null)
     setActiveTag(null)
@@ -294,6 +313,7 @@ export default function PhotoGallery({
   }, [pushUrl])
 
   const handleSelectAlbums = useCallback(() => {
+    setContextMenu(null)
     setOpenPhotoId(null)
     setActiveAlbumSlug(null)
     setActiveTag(null)
@@ -304,6 +324,7 @@ export default function PhotoGallery({
 
   const handleOpenAlbum = useCallback(
     (album: PublishedAlbum) => {
+      setContextMenu(null)
       setOpenPhotoId(null)
       setActiveTag(null)
       setActiveAlbumSlug(album.slug)
@@ -318,6 +339,7 @@ export default function PhotoGallery({
     (idx: number, trigger: HTMLElement | null) => {
       const target = displayedPhotos[idx]
       if (!target) return
+      setContextMenu(null)
       lastTriggerRef.current = trigger
       setOpenPhotoId(target.id)
       if (!privateMode) {
@@ -357,6 +379,7 @@ export default function PhotoGallery({
 
   const handleSelectTag = useCallback(
     (tag: string) => {
+      setContextMenu(null)
       setOpenPhotoId(null)
       setActiveTag(tag)
       if (!privateMode && view === 'albums') {
@@ -526,6 +549,11 @@ export default function PhotoGallery({
                 albums={catalog.albums}
                 photosById={photosById}
                 onOpenAlbum={handleOpenAlbum}
+                onCoverContextMenu={(album, cover, x, y) => {
+                  if (cover.downloadable) {
+                    setContextMenu({ photo: cover, album, x, y })
+                  }
+                }}
               />
             </div>
           ) : displayedPhotos.length === 0 ? (
@@ -557,6 +585,7 @@ export default function PhotoGallery({
               photos={displayedPhotos}
               density={density}
               onOpen={handleOpenPhoto}
+              onContextMenu={handleTileContextMenu}
               photoHref={
                 privateMode ? undefined : (photo) => `/photos/${photo.id}`
               }
@@ -597,6 +626,33 @@ export default function PhotoGallery({
           liking={likingId === openPhoto.id}
           onLike={handleLike}
           onSelectTag={handleSelectTag}
+          photoSharePath={
+            privateMode ? undefined : (photo) => `/photos/${photo.id}`
+          }
+        />
+      )}
+
+      {!openPhoto && contextMenu && contextMenu.photo.downloadable && (
+        <PhotoContextMenu
+          key={`${contextMenu.photo.id}:${contextMenu.x}:${contextMenu.y}`}
+          photo={contextMenu.photo}
+          x={contextMenu.x}
+          y={contextMenu.y}
+          surface="gallery"
+          sharePath={
+            privateMode
+              ? undefined
+              : `/photos/${contextMenu.photo.id}`
+          }
+          onOpen={
+            contextMenu.index !== undefined
+              ? () => handleOpenPhoto(contextMenu.index as number, null)
+              : contextMenu.album
+                ? () => handleOpenAlbum(contextMenu.album as PublishedAlbum)
+                : undefined
+          }
+          openLabel={contextMenu.album ? 'Open album' : undefined}
+          onClose={closeContextMenu}
         />
       )}
     </>

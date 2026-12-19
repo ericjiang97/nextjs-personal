@@ -10,6 +10,12 @@ interface AlbumsGridProps {
   albums: PublishedAlbum[]
   photosById: Map<string, PublishedPhoto>
   onOpenAlbum: (album: PublishedAlbum) => void
+  onCoverContextMenu?: (
+    album: PublishedAlbum,
+    cover: PublishedPhoto,
+    x: number,
+    y: number
+  ) => void
 }
 
 function AlbumCard({
@@ -17,11 +23,18 @@ function AlbumCard({
   photos,
   cover,
   onOpen,
+  onCoverContextMenu,
 }: {
   album: PublishedAlbum
   photos: PublishedPhoto[]
   cover: PublishedPhoto | undefined
   onOpen: () => void
+  onCoverContextMenu?: (
+    album: PublishedAlbum,
+    cover: PublishedPhoto,
+    x: number,
+    y: number
+  ) => void
 }) {
   const imgRef = useRef<HTMLImageElement | null>(null)
   const [loaded, setLoaded] = useState(false)
@@ -60,6 +73,20 @@ function AlbumCard({
         style={{
           backgroundImage: placeholder && !loaded ? `url("${placeholder}")` : undefined,
         }}
+        onContextMenu={
+          cover
+            ? (e) => {
+                e.preventDefault()
+                e.stopPropagation()
+                if (cover.downloadable) {
+                  onCoverContextMenu?.(album, cover, e.clientX, e.clientY)
+                }
+              }
+            : undefined
+        }
+        onDragStart={
+          cover && !cover.downloadable ? (e) => e.preventDefault() : undefined
+        }
       >
         {cover ? (
           // Uses pre-generated 640/1280/2560 srcSet derivatives directly.
@@ -72,9 +99,12 @@ function AlbumCard({
             alt={cover.alt || album.title}
             loading="lazy"
             decoding="async"
+            draggable={false}
             onLoad={() => setLoaded(true)}
             onError={() => setLoaded(true)}
-            className="h-full w-full object-cover transition-all duration-500 ease-out group-hover:scale-[1.025]"
+            className={`h-full w-full object-cover transition-all duration-500 ease-out group-hover:scale-[1.025]${
+              cover.downloadable ? '' : ' photowall-protected-media'
+            }`}
             style={{ opacity: loaded ? 1 : 0 }}
           />
         ) : (
@@ -105,6 +135,7 @@ export default function AlbumsGrid({
   albums,
   photosById,
   onOpenAlbum,
+  onCoverContextMenu,
 }: AlbumsGridProps) {
   if (albums.length === 0) {
     return (
@@ -130,6 +161,7 @@ export default function AlbumsGrid({
             photos={albumPhotos}
             cover={cover}
             onOpen={() => onOpenAlbum(album)}
+            onCoverContextMenu={onCoverContextMenu}
           />
         )
       })}

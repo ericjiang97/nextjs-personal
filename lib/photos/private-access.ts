@@ -474,6 +474,7 @@ export function buildPrivateCatalog(
     if (source.location) item.location = source.location
     if (source.coordinates) item.coordinates = source.coordinates
     if (source.blurhash) item.blurhash = source.blurhash
+    if (source.downloadable) item.downloadable = true
     if (source.kind) item.kind = source.kind
     if (isVideo && source.duration) item.duration = source.duration
     return item

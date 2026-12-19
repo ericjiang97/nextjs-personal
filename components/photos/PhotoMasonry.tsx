@@ -11,6 +11,7 @@ interface PhotoMasonryProps {
   photos: PublishedPhoto[]
   density: GridDensity
   onOpen: (index: number, trigger: HTMLElement | null) => void
+  onContextMenu?: (photo: PublishedPhoto, index: number, x: number, y: number) => void
   /** Base href builder for progressive enhancement / middle-click / copy link. */
   photoHref?: (photo: PublishedPhoto) => string
 }
@@ -20,6 +21,7 @@ interface PhotoTileProps {
   index: number
   href?: string
   onOpen: (index: number, trigger: HTMLElement | null) => void
+  onContextMenu?: (photo: PublishedPhoto, index: number, x: number, y: number) => void
 }
 
 // Varied landscape display ratios (length 7, coprime with 2/3/4 columns) so
@@ -55,6 +57,7 @@ const PhotoTile = React.memo(function PhotoTile({
   index,
   href,
   onOpen,
+  onContextMenu,
 }: PhotoTileProps) {
   const tileRef = useRef<HTMLAnchorElement | HTMLButtonElement | null>(null)
   const imgRef = useRef<HTMLImageElement | null>(null)
@@ -63,6 +66,7 @@ const PhotoTile = React.memo(function PhotoTile({
   const placeholder = useBlurhash(photo.blurhash, nearViewport && !loaded)
 
   const isVideo = photo.kind === 'video'
+  const isDownloadable = Boolean(photo.downloadable)
   const naturalRatio =
     photo.width > 0 && photo.height > 0 ? photo.width / photo.height : 4 / 3
   const ratio = getMasonryTileRatio(naturalRatio, index, isVideo)
@@ -125,6 +129,8 @@ const PhotoTile = React.memo(function PhotoTile({
         loading={index < 8 ? 'eager' : 'lazy'}
         fetchPriority={index < 4 ? 'high' : 'auto'}
         decoding="async"
+        draggable={false}
+        className={isDownloadable ? undefined : 'photowall-protected-media'}
         data-loaded={loaded ? 'true' : 'false'}
         onLoad={() => setLoaded(true)}
         onError={() => setLoaded(true)}
@@ -166,6 +172,17 @@ const PhotoTile = React.memo(function PhotoTile({
     </>
   )
 
+  const handleContextMenu = (e: React.MouseEvent<HTMLElement>) => {
+    e.preventDefault()
+    if (isDownloadable) {
+      onContextMenu?.(photo, index, e.clientX, e.clientY)
+    }
+  }
+
+  const handleDragStart = (e: React.DragEvent<HTMLElement>) => {
+    if (!isDownloadable) e.preventDefault()
+  }
+
   if (href) {
     return (
       <a
@@ -178,6 +195,8 @@ const PhotoTile = React.memo(function PhotoTile({
         data-ratio={ratio}
         data-natural-ratio={naturalRatio}
         aria-label={ariaLabel}
+        onContextMenu={handleContextMenu}
+        onDragStart={handleDragStart}
         onClick={(e) => {
           if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
             return
@@ -202,6 +221,8 @@ const PhotoTile = React.memo(function PhotoTile({
       data-ratio={ratio}
       data-natural-ratio={naturalRatio}
       aria-label={ariaLabel}
+      onContextMenu={handleContextMenu}
+      onDragStart={handleDragStart}
       onClick={(e) => onOpen(index, e.currentTarget)}
     >
       {content}
@@ -213,6 +234,7 @@ export default function PhotoMasonry({
   photos,
   density,
   onOpen,
+  onContextMenu,
   photoHref,
 }: PhotoMasonryProps) {
   const gridRef = useRef<HTMLDivElement | null>(null)
@@ -285,6 +307,7 @@ export default function PhotoMasonry({
           index={index}
           href={photoHref ? photoHref(photo) : undefined}
           onOpen={onOpen}
+          onContextMenu={onContextMenu}
         />
       ))}
     </div>

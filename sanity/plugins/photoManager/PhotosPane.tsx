@@ -55,6 +55,7 @@ interface PhotosPaneProps {
       exif?: PhotoExif
       published?: boolean
       archived?: boolean
+      downloadable?: boolean
       albumIds?: string[]
     }
   ) => Promise<void>
@@ -523,6 +524,7 @@ interface PhotoInspectorProps {
     exif?: PhotoExif
     published?: boolean
     archived?: boolean
+    downloadable?: boolean
     albumIds?: string[]
   }) => Promise<void>
   onDelete: () => Promise<void>
@@ -556,6 +558,7 @@ function PhotoInspector({
   const [coordsError, setCoordsError] = useState<string | null>(null)
   const [capturedDate, setCapturedDate] = useState(photo.capturedDate || '')
   const [tagsText, setTagsText] = useState(photo.tags.join(', '))
+  const [downloadable, setDownloadable] = useState(Boolean(photo.downloadable))
   const [albumIds, setAlbumIds] = useState<string[]>(initialAlbumIds)
   const [exifOpen, setExifOpen] = useState(false)
   const [exif, setExif] = useState<PhotoExif>({ ...photo.exif })
@@ -582,6 +585,7 @@ function PhotoInspector({
     if (lngText.trim() !== initialLng) return true
     if (capturedDate.trim() !== (photo.capturedDate || '')) return true
     if (parsedTags.join('|') !== photo.tags.join('|')) return true
+    if (downloadable !== Boolean(photo.downloadable)) return true
     if ([...albumIds].sort().join('|') !== [...initialAlbumIds].sort().join('|')) {
       return true
     }
@@ -600,6 +604,7 @@ function PhotoInspector({
     alt,
     caption,
     capturedDate,
+    downloadable,
     exif,
     initialAlbumIds,
     initialLat,
@@ -652,6 +657,7 @@ function PhotoInspector({
         capturedDate: capturedDate.trim(),
         tags: parsedTags,
         exif,
+        downloadable,
         albumIds,
       })
     } finally {
@@ -762,6 +768,32 @@ function PhotoInspector({
             Visible publicly because it belongs to a published public album.
           </div>
         )}
+
+        <div className="pm-field">
+          <span className="pm-label">Downloads</span>
+          <label
+            className="pm-check-item"
+            data-checked={downloadable}
+            data-disabled={busy || saving || undefined}
+            style={{ justifyContent: 'flex-start' }}
+          >
+            <span className="pm-checkbox">
+              <input
+                type="checkbox"
+                checked={downloadable}
+                disabled={busy || saving}
+                onChange={(e) => setDownloadable(e.target.checked)}
+              />
+              <span className="pm-checkbox-box" aria-hidden="true">
+                <Check size={12} strokeWidth={3} />
+              </span>
+            </span>
+            <span>Allow download</span>
+          </label>
+          <span className="pm-muted" style={{ fontSize: 11 }}>
+            Off by default. Shows the download button and right-click menu when enabled.
+          </span>
+        </div>
 
         <label className="pm-field">
           <span className="pm-label">Caption</span>
