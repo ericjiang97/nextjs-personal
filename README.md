@@ -28,6 +28,21 @@ yarn dev
 npm run dev
 ```
 
+### Testing
+
+Unit and component tests use [Vitest](https://vitest.dev/) and Testing Library (`tests/`). End-to-end tests use [Playwright](https://playwright.dev/) (`e2e/`) against an isolated local photo store under `e2e/.tmp/` (never modifying `.photos-data/`).
+
+```
+# Unit & component tests
+npm test
+npm run test:watch
+npm run test:coverage
+
+# End-to-end tests (install Chromium once with `npx playwright install chromium`)
+npm run test:e2e
+npm run test:e2e:ui
+```
+
 ### LICENSE
 
 This repo is licensed under `MIT`
