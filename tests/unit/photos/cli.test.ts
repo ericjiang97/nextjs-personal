@@ -53,6 +53,16 @@ describe('scripts/photo-manager.mjs CLI', () => {
     await sharp({
       create: { width: 400, height: 300, channels: 3, background: { r: 20, g: 50, b: 90 } },
     })
+      .withExif({
+        IFD0: { DateTime: '2025:02:14 19:45:00' },
+        IFD2: {
+          DateTimeOriginal: '2025:02:10 11:20:00',
+          DateTimeDigitized: '2025:02:10 11:20:05',
+          OffsetTime: '+09:00',
+          OffsetTimeOriginal: '+09:00',
+          OffsetTimeDigitized: '+09:00',
+        },
+      })
       .jpeg()
       .toFile(imgPath)
 
@@ -76,6 +86,8 @@ describe('scripts/photo-manager.mjs CLI', () => {
     const id: string = working.photos[0].id
     expect(working.photos[0].coordinates).toEqual({ lat: 35.66, lng: 139.7 })
     expect(working.photos[0].downloadable).toBe(true)
+    expect(working.photos[0].fileCreatedAt).toBe('2025-02-10T11:20:05+09:00')
+    expect(working.photos[0].fileUpdatedAt).toBe('2025-02-14T19:45:00+09:00')
 
     // Conflicting flags fail
     const conflict = runCli(['photo', id, '--downloadable', '--no-download'])
@@ -86,6 +98,9 @@ describe('scripts/photo-manager.mjs CLI', () => {
     working = readWorking()
     expect(working.photos[0].coordinates).toBeUndefined()
     expect(working.photos[0].downloadable).toBeUndefined()
+    // Editing catalog metadata must not overwrite original file timestamps
+    expect(working.photos[0].fileCreatedAt).toBe('2025-02-10T11:20:05+09:00')
+    expect(working.photos[0].fileUpdatedAt).toBe('2025-02-14T19:45:00+09:00')
 
     // Album create & publish
     expect(runCli(['album', 'create', 'Tokyo', '--access', 'link', '--publish']).status).toBe(0)
@@ -94,6 +109,8 @@ describe('scripts/photo-manager.mjs CLI', () => {
 
     const pub = JSON.parse(readFileSync(path.join(dir, 'data/public/index.json'), 'utf8'))
     expect(pub.photos).toHaveLength(1)
+    expect(pub.photos[0].fileCreatedAt).toBe('2025-02-10T11:20:05+09:00')
+    expect(pub.photos[0].fileUpdatedAt).toBe('2025-02-14T19:45:00+09:00')
     expect(pub.protectedRelease).toMatch(/^[0-9a-f]{32}$/)
 
     expect(runCli(['album', 'delete', 'tokyo']).status).toBe(0)

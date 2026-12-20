@@ -84,6 +84,46 @@ export function sanitizeLocation(input: unknown): string | undefined {
   return trimmed
 }
 
+const ISO_TIMESTAMP_RE =
+  /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,6})?)?(Z|[+-]\d{2}:?\d{2})?$/
+
+/**
+ * Validates and normalizes an ISO-8601 timestamp (zoned or wall-clock).
+ * Rejects invalid calendar values, epoch zero/negative dates, and oversized strings.
+ */
+export function sanitizeTimestamp(input: unknown): string | undefined {
+  if (typeof input !== 'string') return undefined
+  const trimmed = input.trim()
+  if (!trimmed || trimmed.length > 64) return undefined
+  const match = ISO_TIMESTAMP_RE.exec(trimmed)
+  if (!match) return undefined
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  const hour = Number(match[4])
+  const minute = Number(match[5])
+  const second = Number(match[6] || 0)
+  if (
+    year < 1900 ||
+    year > 2100 ||
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > 31 ||
+    hour > 23 ||
+    minute > 59 ||
+    second > 59
+  ) {
+    return undefined
+  }
+  const normalized = trimmed.includes(' ') ? trimmed.replace(' ', 'T') : trimmed
+  const ms = match[7]
+    ? Date.parse(normalized)
+    : Date.UTC(year, month - 1, day, hour, minute, second)
+  if (!Number.isFinite(ms) || ms <= 0) return undefined
+  return normalized
+}
+
 /**
  * Validates latitude/longitude and rounds to 2 decimal places (~1.1 km) so
  * exact locations are never stored or published. Rejects `(0, 0)` placeholders.
@@ -181,6 +221,10 @@ function parsePublishedPhoto(raw: unknown): PublishedPhoto | null {
   if (typeof raw.updatedAt === 'string' && raw.updatedAt.length > 0) {
     photo.updatedAt = raw.updatedAt
   }
+  const fileCreatedAt = sanitizeTimestamp(raw.fileCreatedAt)
+  if (fileCreatedAt) photo.fileCreatedAt = fileCreatedAt
+  const fileUpdatedAt = sanitizeTimestamp(raw.fileUpdatedAt)
+  if (fileUpdatedAt) photo.fileUpdatedAt = fileUpdatedAt
   const location = sanitizeLocation(raw.location)
   if (location) photo.location = location
   const coordinates = sanitizeCoordinates(raw.coordinates)
@@ -352,6 +396,18 @@ export function parseProtectedRelease(raw: unknown): ProtectedRelease | null {
       return null
     }
     if (
+      item.fileCreatedAt !== undefined &&
+      typeof item.fileCreatedAt !== 'string'
+    ) {
+      return null
+    }
+    if (
+      item.fileUpdatedAt !== undefined &&
+      typeof item.fileUpdatedAt !== 'string'
+    ) {
+      return null
+    }
+    if (
       item.location !== undefined &&
       typeof item.location !== 'string'
     ) {
@@ -386,6 +442,10 @@ export function parseProtectedRelease(raw: unknown): ProtectedRelease | null {
     if (typeof item.updatedAt === 'string' && item.updatedAt.length > 0) {
       photo.updatedAt = item.updatedAt
     }
+    const fileCreatedAt = sanitizeTimestamp(item.fileCreatedAt)
+    if (fileCreatedAt) photo.fileCreatedAt = fileCreatedAt
+    const fileUpdatedAt = sanitizeTimestamp(item.fileUpdatedAt)
+    if (fileUpdatedAt) photo.fileUpdatedAt = fileUpdatedAt
     if (typeof item.location === 'string' && item.location.length > 0) {
       photo.location = item.location
     }

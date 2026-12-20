@@ -20,6 +20,8 @@ const photos: PublishedPhoto[] = [
     tags: ['japan'],
     uploadedAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-02T00:00:00.000Z',
+    fileCreatedAt: '2024-11-05T16:20:00',
+    fileUpdatedAt: '2024-11-10T20:15:00',
     capturedDate: '2024-11-05',
     width: 1200,
     height: 1600,
@@ -106,7 +108,7 @@ describe('PhotoLightbox', () => {
     expect(video).toHaveAttribute('controlsList', 'nodownload')
   })
 
-  it('expands metadata info panel with EXIF, coordinates link, dates, and triggers onLike', () => {
+  it('expands metadata info panel with EXIF, coordinates link, file timestamps, uploaded time, and triggers onLike', () => {
     const onLike = vi.fn()
     render(
       <PhotoLightbox
@@ -128,6 +130,30 @@ describe('PhotoLightbox', () => {
     expect(screen.getByText('~34.99° N, 135.79° E')).toBeInTheDocument()
     expect(screen.getByText('Taken')).toBeInTheDocument()
     expect(screen.getByText('Created')).toBeInTheDocument()
+    expect(screen.getByText('Nov 5, 2024, 4:20 PM')).toBeInTheDocument()
     expect(screen.getByText('Updated')).toBeInTheDocument()
+    expect(screen.getByText('Nov 10, 2024, 8:15 PM')).toBeInTheDocument()
+    expect(screen.getByText('Uploaded')).toBeInTheDocument()
+    expect(
+      screen.getByText('Uploaded').closest('div')?.querySelector('time')
+    ).toHaveAttribute('dateTime', '2026-01-01T00:00:00.000Z')
+  })
+
+  it('omits Created and Updated rows when original file timestamps are absent while still showing Uploaded', () => {
+    render(
+      <PhotoLightbox
+        photos={photos}
+        index={1}
+        onChangeIndex={vi.fn()}
+        onClose={vi.fn()}
+      />
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /Photo info/i }))
+    expect(screen.getByText('Taken')).toBeInTheDocument()
+    expect(screen.getByText('Unknown')).toBeInTheDocument()
+    expect(screen.queryByText('Created')).toBeNull()
+    expect(screen.queryByText('Updated')).toBeNull()
+    expect(screen.getByText('Uploaded')).toBeInTheDocument()
   })
 })

@@ -189,7 +189,10 @@ test.describe('Public photowall, sorting, lightbox, likes, and downloadable cont
     await expect(coordsLink).toHaveAttribute('href', /openstreetmap\.org/)
     await expect(dialog.getByText('Taken')).toBeVisible()
     await expect(dialog.getByText('Created')).toBeVisible()
+    await expect(dialog.getByText('Nov 5, 2024, 4:20 PM')).toBeVisible()
     await expect(dialog.getByText('Updated')).toBeVisible()
+    await expect(dialog.getByText('Nov 10, 2024, 8:15 PM')).toBeVisible()
+    await expect(dialog.getByText('Uploaded')).toBeVisible()
 
     // Anonymous like increments and persists after reload
     const likeBtn = dialog.getByRole('button', { name: /Like photograph/i })

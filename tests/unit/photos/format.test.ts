@@ -45,6 +45,7 @@ describe('photos format helpers', () => {
     expect(formatPhotoTimestamp('')).toBe('')
     expect(formatPhotoTimestamp('invalid')).toBe('')
     expect(formatPhotoTimestamp('2026-01-15T12:00:00.000Z')).toMatch(/2026/)
+    expect(formatPhotoTimestamp('2024-11-05T16:20:00')).toBe('Nov 5, 2024, 4:20 PM')
   })
 
   it('formats album date ranges', () => {

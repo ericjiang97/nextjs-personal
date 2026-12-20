@@ -54,6 +54,8 @@ describe('photos publication compiler', () => {
           downloadable: true,
           coordinates: { lat: 35.681, lng: 139.767 },
           updatedAt: '2026-01-02T00:00:00.000Z',
+          fileCreatedAt: '2025-10-01T08:00:00+09:00',
+          fileUpdatedAt: '2025-10-02T09:15:00+09:00',
         }),
         // Draft photo promoted by membership in published public album
         photo(P2, { published: false }),
@@ -120,10 +122,15 @@ describe('photos publication compiler', () => {
     expect(pubP1?.downloadable).toBe(true)
     expect(pubP1?.coordinates).toEqual({ lat: 35.68, lng: 139.77 })
     expect(pubP1?.updatedAt).toBe('2026-01-02T00:00:00.000Z')
+    expect(pubP1?.fileCreatedAt).toBe('2025-10-01T08:00:00+09:00')
+    expect(pubP1?.fileUpdatedAt).toBe('2025-10-02T09:15:00+09:00')
     expect(plan.publicCatalog.photos.find((p) => p.id === P2)?.downloadable).toBeUndefined()
 
     expect(plan.protectedRelease?.albums).toHaveLength(1)
     expect(plan.protectedRelease?.photos.find((p) => p.id === P4)?.downloadable).toBe(true)
+    expect(plan.protectedRelease?.photos.find((p) => p.id === P1)?.fileCreatedAt).toBe(
+      '2025-10-01T08:00:00+09:00'
+    )
   })
 
   it('throws when a published protected album lacks required auth metadata', () => {

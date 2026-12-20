@@ -2,7 +2,7 @@ import { encode as encodeBlurhash } from 'blurhash'
 import exifr from 'exifr'
 import sharp, { type Metadata } from 'sharp'
 import type { PhotoCoordinates, PhotoExif } from './types'
-import { sanitizeCoordinates } from './validation'
+import { sanitizeCoordinates, sanitizeTimestamp } from './validation'
 
 export const MAX_IMAGE_BYTES = 30 * 1024 * 1024
 export const MAX_IMAGE_DIM = 16000
@@ -22,6 +22,8 @@ type EmbedExif = Record<string, Record<string, string>>
 
 interface ParsedTimestamp {
   date: string
+  time: string
+  hasTime: boolean
   exifDateTime: string
   offset: string
 }
@@ -31,6 +33,8 @@ export interface ProcessedImageResult {
   height: number
   exif: PhotoExif
   capturedDate: string
+  fileCreatedAt?: string
+  fileUpdatedAt?: string
   coordinates?: PhotoCoordinates
   blurhash?: string
   variants: {
@@ -121,21 +125,35 @@ function formatExifExposureRational(seconds: number | undefined): string | undef
   return formatExifRational(seconds, 10)
 }
 
+function parseExifOffset(value: unknown): string {
+  if (typeof value !== 'string') return ''
+  const trimmed = value.trim()
+  if (trimmed === 'Z') return '+00:00'
+  if (/^[+-]\d{2}:\d{2}$/.test(trimmed)) return trimmed
+  if (/^[+-]\d{4}$/.test(trimmed)) return `${trimmed.slice(0, 3)}:${trimmed.slice(3)}`
+  return ''
+}
+
 function parseExifTimestamp(value: unknown): ParsedTimestamp {
-  if (typeof value !== 'string') return { date: '', exifDateTime: '', offset: '' }
+  if (typeof value !== 'string') {
+    return { date: '', time: '', hasTime: false, exifDateTime: '', offset: '' }
+  }
   const date = parseExifCalendarDate(value)
-  if (!date) return { date: '', exifDateTime: '', offset: '' }
+  if (!date) {
+    return { date: '', time: '', hasTime: false, exifDateTime: '', offset: '' }
+  }
   const timeMatch = /[T ](\d{2}):(\d{2}):(\d{2})/.exec(value)
+  const hasTime = Boolean(timeMatch)
   const time = timeMatch ? `${timeMatch[1]}:${timeMatch[2]}:${timeMatch[3]}` : '00:00:00'
   const offsetMatch = /([+-]\d{2}:?\d{2}|Z)\s*$/.exec(value.trim())
-  let offset = ''
-  if (offsetMatch) {
-    const raw = offsetMatch[1]
-    if (raw === 'Z') offset = '+00:00'
-    else if (raw.length === 5) offset = `${raw.slice(0, 3)}:${raw.slice(3)}`
-    else offset = raw
-  }
-  return { date, exifDateTime: `${date.replaceAll('-', ':')} ${time}`, offset }
+  const offset = offsetMatch ? parseExifOffset(offsetMatch[1]) : ''
+  return { date, time, hasTime, exifDateTime: `${date.replaceAll('-', ':')} ${time}`, offset }
+}
+
+function toIsoTimestamp(ts: ParsedTimestamp, explicitOffset = ''): string | undefined {
+  if (!ts.date || !ts.hasTime) return undefined
+  const offset = parseExifOffset(explicitOffset) || ts.offset
+  return sanitizeTimestamp(`${ts.date}T${ts.time}${offset}`)
 }
 
 function buildEmbedExif(input: {
@@ -176,16 +194,21 @@ function asObj(value: unknown): Record<string, unknown> {
 }
 
 /**
- * Extracts allowlisted camera EXIF metadata and wall-clock photo-taken date
+ * Extracts allowlisted camera EXIF metadata, wall-clock photo-taken date
  * (`DateTimeOriginal` or XMP `exif:DateTimeOriginal` / `photoshop:DateCreated`
- * fallback; never export `CreateDate`), and prepares a sanitized IFD0/IFD2
- * block without GPS, serials, MakerNote, owner/copyright, XMP, or IPTC.
+ * fallback; never export `CreateDate`), original file creation/modification
+ * timestamps (EXIF `CreateDate`/`DateTimeOriginal`/`ModifyDate` and XMP
+ * `xmp:CreateDate`/`xmp:ModifyDate`/`xmp:MetadataDate`), and prepares a
+ * sanitized IFD0/IFD2 block without GPS, serials, MakerNote, owner/copyright,
+ * XMP, or IPTC.
  */
 async function extractSafeExif(
   buffer: Buffer
 ): Promise<{
   exif: PhotoExif
   capturedDate: string
+  fileCreatedAt?: string
+  fileUpdatedAt?: string
   coordinates?: PhotoCoordinates
   embedExif: EmbedExif | null
 }> {
@@ -202,6 +225,10 @@ async function extractSafeExif(
           'FocalLength',
           'DateTimeOriginal',
           'OffsetTimeOriginal',
+          'CreateDate',
+          'OffsetTimeDigitized',
+          'ModifyDate',
+          'OffsetTime',
         ],
         reviveValues: false,
         gps: false,
@@ -235,14 +262,21 @@ async function extractSafeExif(
     if (focalLength) exif.focalLength = focalLength
 
     let ts = parseExifTimestamp(raw.DateTimeOriginal)
-    let offsetTimeOriginal =
-      typeof raw.OffsetTimeOriginal === 'string' &&
-      /^[+-]\d{2}:\d{2}$/.test(raw.OffsetTimeOriginal.trim())
-        ? raw.OffsetTimeOriginal.trim()
-        : ts.offset
+    let offsetTimeOriginal = parseExifOffset(raw.OffsetTimeOriginal) || ts.offset
+    const createTs = parseExifTimestamp(raw.CreateDate)
+    const offsetTimeDigitized = parseExifOffset(raw.OffsetTimeDigitized) || createTs.offset
+    const modifyTs = parseExifTimestamp(raw.ModifyDate)
+    const offsetTime = parseExifOffset(raw.OffsetTime) || modifyTs.offset
+
+    let fileCreatedAt =
+      toIsoTimestamp(createTs, offsetTimeDigitized) ||
+      toIsoTimestamp(ts, offsetTimeOriginal)
+    let fileUpdatedAt = toIsoTimestamp(modifyTs, offsetTime)
 
     const needsFallback =
       !ts.date ||
+      !fileCreatedAt ||
+      !fileUpdatedAt ||
       !exif.make ||
       !exif.camera ||
       !exif.lens ||
@@ -269,6 +303,7 @@ async function extractSafeExif(
           })
           .catch(() => null)
       )
+      const xmpRoot = asObj(xmp.xmp)
       const xmpTiff = asObj(xmp.tiff)
       const xmpExif = asObj(xmp.exif)
       const xmpExifEx = asObj(xmp.exifEX)
@@ -325,6 +360,18 @@ async function extractSafeExif(
         ts = origTs.date ? origTs : parseExifTimestamp(xmpPhotoshop.DateCreated)
         if (!offsetTimeOriginal && ts.offset) offsetTimeOriginal = ts.offset
       }
+      if (!fileCreatedAt) {
+        fileCreatedAt =
+          toIsoTimestamp(parseExifTimestamp(xmpRoot.CreateDate)) ||
+          toIsoTimestamp(parseExifTimestamp(xmpExif.DateTimeDigitized)) ||
+          toIsoTimestamp(parseExifTimestamp(xmpExif.DateTimeOriginal)) ||
+          toIsoTimestamp(parseExifTimestamp(xmpPhotoshop.DateCreated))
+      }
+      if (!fileUpdatedAt) {
+        fileUpdatedAt =
+          toIsoTimestamp(parseExifTimestamp(xmpRoot.ModifyDate)) ||
+          toIsoTimestamp(parseExifTimestamp(xmpRoot.MetadataDate))
+      }
     }
 
     const embedExif = buildEmbedExif({
@@ -345,7 +392,14 @@ async function extractSafeExif(
 
     // Note: GPS is intentionally NEVER added to `embedExif` so downloadable
     // derivatives stay free of EXIF GPS (IFD3) metadata.
-    return { exif, capturedDate: ts.date, coordinates, embedExif }
+    return {
+      exif,
+      capturedDate: ts.date,
+      ...(fileCreatedAt ? { fileCreatedAt } : {}),
+      ...(fileUpdatedAt ? { fileUpdatedAt } : {}),
+      coordinates,
+      embedExif,
+    }
   } catch {
     return { exif: {}, capturedDate: '', embedExif: null }
   }
@@ -370,7 +424,7 @@ export class ImageValidationError extends Error {
 
 export async function processImageUpload(
   inputBuffer: Buffer,
-  options: { overrideDate?: string } = {}
+  options: { overrideDate?: string; fileCreatedAt?: string; fileUpdatedAt?: string } = {}
 ): Promise<ProcessedImageResult> {
   if (inputBuffer.byteLength === 0) {
     throw new ImageValidationError('Uploaded file is empty.')
@@ -406,11 +460,15 @@ export async function processImageUpload(
   const {
     exif,
     capturedDate: exifDate,
+    fileCreatedAt: exifFileCreatedAt,
+    fileUpdatedAt: exifFileUpdatedAt,
     coordinates,
     embedExif,
   } = await extractSafeExif(inputBuffer)
   let capturedDate = exifDate
   let finalEmbedExif = embedExif
+  const fileCreatedAt = exifFileCreatedAt || sanitizeTimestamp(options.fileCreatedAt)
+  const fileUpdatedAt = exifFileUpdatedAt || sanitizeTimestamp(options.fileUpdatedAt)
 
   if (options.overrideDate && options.overrideDate.trim()) {
     const parsedOverride = parseExifTimestamp(options.overrideDate)
@@ -460,6 +518,8 @@ export async function processImageUpload(
     height,
     exif,
     capturedDate,
+    ...(fileCreatedAt ? { fileCreatedAt } : {}),
+    ...(fileUpdatedAt ? { fileUpdatedAt } : {}),
     ...(coordinates ? { coordinates } : {}),
     blurhash,
     variants: {
