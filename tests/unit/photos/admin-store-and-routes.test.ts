@@ -14,6 +14,10 @@ import {
   DELETE as deletePhoto,
   PATCH as patchPhoto,
 } from '../../../app/api/photos/admin/photos/[id]/route'
+import {
+  DELETE as bulkDeletePhotos,
+  PATCH as bulkPatchPhotos,
+} from '../../../app/api/photos/admin/photos/bulk/route'
 import { POST as publishRoute } from '../../../app/api/photos/admin/publish/route'
 import { GET as getSession } from '../../../app/api/photos/admin/session/route'
 import { POST as uploadPhoto } from '../../../app/api/photos/admin/upload/route'
@@ -277,5 +281,214 @@ describe('photo admin, public, likes, and private API routes', () => {
       { params: Promise.resolve({ id: albumId }) }
     )
     expect(delAlbumRes.status).toBe(200)
+  })
+
+  it('supports atomic bulk photo metadata edits, album membership updates, validation, and bulk delete', async () => {
+    const jpeg = await sharp({
+      create: { width: 200, height: 150, channels: 3, background: { r: 80, g: 100, b: 140 } },
+    })
+      .jpeg()
+      .toBuffer()
+
+    const uploadOne = async (name: string, tags: string) => {
+      const form = new FormData()
+      form.set('file', new File([new Uint8Array(jpeg)], name, { type: 'image/jpeg' }))
+      form.set('tags', tags)
+      const res = await uploadPhoto(
+        new Request(`${ORIGIN}/api/photos/admin/upload`, {
+          method: 'POST',
+          headers: { host: 'localhost:3123', origin: ORIGIN },
+          body: form,
+        })
+      )
+      expect(res.status).toBe(201)
+      return res.json()
+    }
+
+    const u1 = await uploadOne('one.jpg', 'street, japan')
+    const u2 = await uploadOne('two.jpg', 'portrait')
+    const id1: string = u1.photo.id
+    const id2: string = u2.photo.id
+    let rev: number = u2.catalog.revision
+
+    // Give photo 1 an existing EXIF ISO so we can verify partial EXIF merge preserves it
+    const seedExif = await patchPhoto(
+      jsonReq(`/api/photos/admin/photos/${id1}`, 'PATCH', {
+        expectedRevision: rev,
+        exif: { iso: '400', make: 'SONY' },
+      }),
+      { params: Promise.resolve({ id: id1 }) }
+    )
+    expect(seedExif.status).toBe(200)
+    rev = (await seedExif.json()).catalog.revision
+
+    const albRes = await createAlbum(
+      jsonReq('/api/photos/admin/albums', 'POST', {
+        expectedRevision: rev,
+        title: 'Kyoto',
+        access: 'public',
+        published: true,
+        photoIds: [id1],
+        coverId: id1,
+      })
+    )
+    expect(albRes.status).toBe(201)
+    const albData = await albRes.json()
+    const albumId: string = albData.album.id
+    rev = albData.catalog.revision
+
+    // Validation failures (400 / 404 / 409) leave catalog untouched
+    expect(
+      (await bulkPatchPhotos(jsonReq('/api/photos/admin/photos/bulk', 'PATCH', { photoIds: [] })))
+        .status
+    ).toBe(400)
+    expect(
+      (
+        await bulkPatchPhotos(
+          jsonReq('/api/photos/admin/photos/bulk', 'PATCH', {
+            expectedRevision: rev,
+            photoIds: [id1, id2],
+          })
+        )
+      ).status
+    ).toBe(400)
+    expect(
+      (
+        await bulkPatchPhotos(
+          jsonReq('/api/photos/admin/photos/bulk', 'PATCH', {
+            expectedRevision: rev,
+            photoIds: [id1],
+            addAlbumIds: [albumId],
+            removeAlbumIds: [albumId],
+          })
+        )
+      ).status
+    ).toBe(400)
+    expect(
+      (
+        await bulkPatchPhotos(
+          jsonReq('/api/photos/admin/photos/bulk', 'PATCH', {
+            expectedRevision: rev,
+            photoIds: [id1],
+            tags: ['a'],
+            addTags: ['b'],
+          })
+        )
+      ).status
+    ).toBe(400)
+    expect(
+      (
+        await bulkPatchPhotos(
+          jsonReq('/api/photos/admin/photos/bulk', 'PATCH', {
+            expectedRevision: rev,
+            photoIds: [id1],
+            exif: { bogus: 'nope' },
+          })
+        )
+      ).status
+    ).toBe(400)
+    expect(
+      (
+        await bulkPatchPhotos(
+          jsonReq('/api/photos/admin/photos/bulk', 'PATCH', {
+            expectedRevision: rev,
+            photoIds: ['0'.repeat(32)],
+            downloadable: true,
+          })
+        )
+      ).status
+    ).toBe(404)
+    expect(
+      (
+        await bulkPatchPhotos(
+          jsonReq('/api/photos/admin/photos/bulk', 'PATCH', {
+            expectedRevision: rev - 1,
+            photoIds: [id1, id2],
+            downloadable: true,
+          })
+        )
+      ).status
+    ).toBe(409)
+
+    // Bulk update: downloads, publish, add album, add tags, set location/coords/date, partial EXIF merge
+    const bulk1Res = await bulkPatchPhotos(
+      jsonReq('/api/photos/admin/photos/bulk', 'PATCH', {
+        expectedRevision: rev,
+        photoIds: [id1, id2],
+        published: true,
+        downloadable: true,
+        addAlbumIds: [albumId],
+        addTags: ['Japan', 'autumn'],
+        location: 'Kyoto, Japan',
+        coordinates: { lat: 34.9949, lng: 135.785 },
+        capturedDate: '2024-11-05',
+        exif: { lens: 'FE 20-70mm F4 G' },
+      })
+    )
+    expect(bulk1Res.status).toBe(200)
+    const bulk1 = await bulk1Res.json()
+    expect(bulk1.updatedCount).toBe(2)
+    rev = bulk1.catalog.revision
+
+    const p1 = bulk1.catalog.photos.find((p: { id: string }) => p.id === id1)
+    const p2 = bulk1.catalog.photos.find((p: { id: string }) => p.id === id2)
+    expect(p1.published).toBe(true)
+    expect(p2.published).toBe(true)
+    expect(p1.downloadable).toBe(true)
+    expect(p2.downloadable).toBe(true)
+    expect(p1.tags).toEqual(['street', 'japan', 'autumn'])
+    expect(p2.tags).toEqual(['portrait', 'Japan', 'autumn'])
+    expect(p1.location).toBe('Kyoto, Japan')
+    expect(p2.coordinates).toEqual({ lat: 34.99, lng: 135.79 })
+    expect(p1.capturedDate).toBe('2024-11-05')
+    // Partial EXIF merge kept photo 1's existing ISO and make while setting lens on both
+    expect(p1.exif).toEqual({ iso: '400', make: 'SONY', lens: 'FE 20-70mm F4 G' })
+    expect(p2.exif).toEqual({ lens: 'FE 20-70mm F4 G' })
+    expect(bulk1.catalog.albums[0].photoIds).toEqual([id1, id2])
+
+    // Second bulk update: remove album (clears coverId), remove tag case-insensitively, clear EXIF lens & location
+    const bulk2Res = await bulkPatchPhotos(
+      jsonReq('/api/photos/admin/photos/bulk', 'PATCH', {
+        expectedRevision: rev,
+        photoIds: [id1, id2],
+        downloadable: false,
+        removeAlbumIds: [albumId],
+        removeTags: ['AUTUMN'],
+        location: null,
+        coordinates: null,
+        exif: { lens: null },
+      })
+    )
+    expect(bulk2Res.status).toBe(200)
+    const bulk2 = await bulk2Res.json()
+    rev = bulk2.catalog.revision
+    const p1After = bulk2.catalog.photos.find((p: { id: string }) => p.id === id1)
+    expect(p1After.downloadable).toBeUndefined()
+    expect(p1After.location).toBeUndefined()
+    expect(p1After.coordinates).toBeUndefined()
+    expect(p1After.tags).toEqual(['street', 'japan'])
+    expect(p1After.exif).toEqual({ iso: '400', make: 'SONY' })
+    expect(bulk2.catalog.albums[0].photoIds).toEqual([])
+    expect(bulk2.catalog.albums[0].coverId).toBe('')
+
+    // Bulk delete removes both photos atomically
+    const badDel = await bulkDeletePhotos(
+      jsonReq('/api/photos/admin/photos/bulk', 'DELETE', {
+        expectedRevision: rev - 1,
+        photoIds: [id1, id2],
+      })
+    )
+    expect(badDel.status).toBe(409)
+
+    const delRes = await bulkDeletePhotos(
+      jsonReq('/api/photos/admin/photos/bulk', 'DELETE', {
+        expectedRevision: rev,
+        photoIds: [id1, id2],
+      })
+    )
+    expect(delRes.status).toBe(200)
+    const delData = await delRes.json()
+    expect(delData.deletedCount).toBe(2)
+    expect(delData.catalog.photos).toHaveLength(0)
   })
 })

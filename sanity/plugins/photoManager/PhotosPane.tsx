@@ -8,6 +8,7 @@ import {
   ArrowRight,
   ArrowUpDown,
   Check,
+  CheckSquare,
   ChevronDown,
   ChevronRight,
   Eye,
@@ -24,10 +25,12 @@ import {
   X,
 } from 'lucide-react'
 import { orderPhotostream } from '../../../lib/photos/publication'
+import BulkPhotoInspector from './BulkPhotoInspector'
 import { adminMediaUrl } from './api'
 import type {
   AdminAlbum,
   AdminCatalog,
+  BulkPhotoPatch,
   PhotoCoordinates,
   PhotoExif,
   PhotoRecord,
@@ -60,6 +63,8 @@ interface PhotosPaneProps {
     }
   ) => Promise<void>
   onDeletePhoto: (id: string) => Promise<void>
+  onBulkUpdatePhotos?: (ids: string[], patch: BulkPhotoPatch) => Promise<void>
+  onBulkDeletePhotos?: (ids: string[]) => Promise<void>
   onSaveOrder: (photoIds: string[]) => Promise<void>
   onOpenAlbum: (albumId: string) => void
   busy: boolean
@@ -84,6 +89,8 @@ export default function PhotosPane({
   onClearQueue,
   onUpdatePhoto,
   onDeletePhoto,
+  onBulkUpdatePhotos,
+  onBulkDeletePhotos,
   onSaveOrder,
   onOpenAlbum,
   busy,
@@ -93,6 +100,9 @@ export default function PhotosPane({
   const [reorderMode, setReorderMode] = useState(false)
   const [draftOrder, setDraftOrder] = useState<string[]>([])
   const [dragActive, setDragActive] = useState(false)
+  const [selectMode, setSelectMode] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [lastSelectedId, setLastSelectedId] = useState<string | null>(null)
 
   const publicAlbumIds = useMemo(
     () => getEffectivePublicAlbumPhotoIds(catalog.albums),
@@ -172,12 +182,98 @@ export default function PhotosPane({
     })
   }, [catalog.photos, draftOrder, filter, publicAlbumIds, publicOrdered, query, reorderMode])
 
-  const selectedPhoto = useMemo(
-    () => catalog.photos.find((p) => p.id === selectedId) || null,
-    [catalog.photos, selectedId]
+  const photosById = useMemo(
+    () => new Map(catalog.photos.map((p) => [p.id, p])),
+    [catalog.photos]
   )
 
+  const selectedPhoto = useMemo(
+    () => (selectedId ? photosById.get(selectedId) || null : null),
+    [photosById, selectedId]
+  )
+
+  const effectiveSelectedIds = useMemo(
+    () => selectedIds.filter((id) => photosById.has(id)),
+    [photosById, selectedIds]
+  )
+
+  const selectedIdSet = useMemo(
+    () => new Set(effectiveSelectedIds),
+    [effectiveSelectedIds]
+  )
+
+  const selectedPhotos = useMemo(
+    () =>
+      effectiveSelectedIds
+        .map((id) => photosById.get(id))
+        .filter((p): p is PhotoRecord => Boolean(p)),
+    [effectiveSelectedIds, photosById]
+  )
+
+  const bulkEnabled = Boolean(onBulkUpdatePhotos)
+  const isMultiSelectActive = bulkEnabled && !reorderMode && (selectMode || selectedPhotos.length > 0)
+
+  const allVisibleSelected =
+    visiblePhotos.length > 0 && visiblePhotos.every((p) => selectedIdSet.has(p.id))
+
+  const clearMultiSelect = () => {
+    setSelectMode(false)
+    setSelectedIds([])
+    setLastSelectedId(null)
+  }
+
+  const toggleSelectMode = () => {
+    if (isMultiSelectActive) {
+      clearMultiSelect()
+    } else {
+      setReorderMode(false)
+      onSelect(null)
+      setSelectMode(true)
+    }
+  }
+
+  const togglePhotoSelection = (id: string, shiftKey = false) => {
+    if (!bulkEnabled || reorderMode) return
+    onSelect(null)
+    if (shiftKey && lastSelectedId) {
+      const anchorIdx = visiblePhotos.findIndex((p) => p.id === lastSelectedId)
+      const targetIdx = visiblePhotos.findIndex((p) => p.id === id)
+      if (anchorIdx !== -1 && targetIdx !== -1) {
+        const [start, end] = anchorIdx < targetIdx ? [anchorIdx, targetIdx] : [targetIdx, anchorIdx]
+        const rangeIds = visiblePhotos.slice(start, end + 1).map((p) => p.id)
+        setSelectedIds((prev) => Array.from(new Set([...prev, ...rangeIds])))
+        setLastSelectedId(id)
+        return
+      }
+    }
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    )
+    setLastSelectedId(id)
+  }
+
+  const handleCardClick = (id: string, e: React.MouseEvent) => {
+    if (bulkEnabled && !reorderMode && (isMultiSelectActive || e.shiftKey || e.metaKey || e.ctrlKey)) {
+      e.preventDefault()
+      togglePhotoSelection(id, e.shiftKey)
+      return
+    }
+    onSelect(id)
+  }
+
+  const toggleSelectAllVisible = () => {
+    if (allVisibleSelected) {
+      const visibleSet = new Set(visiblePhotos.map((p) => p.id))
+      setSelectedIds((prev) => prev.filter((id) => !visibleSet.has(id)))
+    } else {
+      const visibleIds = visiblePhotos.map((p) => p.id)
+      setSelectedIds((prev) => Array.from(new Set([...prev, ...visibleIds])))
+      if (visibleIds.length > 0) setLastSelectedId(visibleIds[visibleIds.length - 1])
+    }
+  }
+
   const enterReorder = () => {
+    clearMultiSelect()
     setDraftOrder(publicOrdered.map((p) => p.id))
     setReorderMode(true)
   }
@@ -312,6 +408,19 @@ export default function PhotosPane({
                     aria-label="Search photos"
                   />
                 </div>
+                {bulkEnabled && (
+                  <button
+                    type="button"
+                    className="pm-btn"
+                    data-size="sm"
+                    data-active={isMultiSelectActive || undefined}
+                    disabled={catalog.photos.length === 0}
+                    onClick={toggleSelectMode}
+                    title="Select multiple photos for bulk editing"
+                  >
+                    <CheckSquare size={13} /> Select
+                  </button>
+                )}
                 <button
                   type="button"
                   className="pm-btn"
@@ -326,6 +435,55 @@ export default function PhotosPane({
             </>
           )}
         </div>
+
+        {isMultiSelectActive && (
+          <div className="pm-bulk-bar" role="region" aria-label="Bulk selection">
+            <div className="pm-row">
+              <span className="pm-pill" data-tone="accent">
+                {selectedPhotos.length} selected
+              </span>
+              <span className="pm-muted">
+                {selectedPhotos.length === 0
+                  ? 'Click photos to select (Shift+click for a range).'
+                  : 'Use the Bulk edit panel to update selected photos.'}
+              </span>
+            </div>
+            <div className="pm-row">
+              <button
+                type="button"
+                className="pm-btn"
+                data-size="sm"
+                disabled={visiblePhotos.length === 0}
+                onClick={toggleSelectAllVisible}
+              >
+                {allVisibleSelected
+                  ? 'Deselect visible'
+                  : `Select all (${visiblePhotos.length})`}
+              </button>
+              {selectedPhotos.length > 0 && (
+                <button
+                  type="button"
+                  className="pm-btn"
+                  data-size="sm"
+                  onClick={() => {
+                    setSelectedIds([])
+                    setLastSelectedId(null)
+                  }}
+                >
+                  Clear
+                </button>
+              )}
+              <button
+                type="button"
+                className="pm-btn"
+                data-size="sm"
+                onClick={clearMultiSelect}
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        )}
 
         {uploadQueue.length > 0 && (
           <div className="pm-queue" aria-live="polite">
@@ -384,20 +542,52 @@ export default function PhotosPane({
               </div>
             </div>
           ) : (
-            <div className="pm-grid">
+            <div
+              className="pm-grid"
+              data-selecting={isMultiSelectActive || undefined}
+            >
               {visiblePhotos.map((photo, idx) => {
                 const viaAlbum =
                   !photo.archived && !photo.published && publicAlbumIds.has(photo.id)
-                const isSelected = photo.id === selectedId
+                const isMultiSelected = selectedIdSet.has(photo.id)
+                const isSelected = isMultiSelectActive
+                  ? isMultiSelected
+                  : photo.id === selectedId
+                const label = photo.caption || photo.filename || photo.id.slice(0, 8)
                 return (
                   <div
                     key={photo.id}
                     className="pm-card"
                     data-selected={isSelected}
                   >
+                    {bulkEnabled && !reorderMode && (
+                      <label
+                        className="pm-card-select"
+                        data-checked={isMultiSelected || undefined}
+                        title={isMultiSelected ? 'Deselect photo' : 'Select photo'}
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <span className="pm-checkbox">
+                          <input
+                            type="checkbox"
+                            checked={isMultiSelected}
+                            aria-label={`Select ${label}`}
+                            onChange={(e) =>
+                              togglePhotoSelection(
+                                photo.id,
+                                Boolean((e.nativeEvent as MouseEvent).shiftKey)
+                              )
+                            }
+                          />
+                          <span className="pm-checkbox-box" aria-hidden="true">
+                            <Check size={12} strokeWidth={3} />
+                          </span>
+                        </span>
+                      </label>
+                    )}
                     <button
                       type="button"
-                      onClick={() => onSelect(photo.id)}
+                      onClick={(e) => handleCardClick(photo.id, e)}
                       style={{
                         border: 'none',
                         background: 'transparent',
@@ -441,9 +631,7 @@ export default function PhotosPane({
                         </div>
                       </div>
                       <div className="pm-card-meta">
-                        <div className="pm-card-title">
-                          {photo.caption || photo.filename || photo.id.slice(0, 8)}
-                        </div>
+                        <div className="pm-card-title">{label}</div>
                         <div className="pm-card-sub">
                           <span>{photo.capturedDate || 'Undated'}</span>
                           <span>
@@ -487,22 +675,42 @@ export default function PhotosPane({
         </div>
       </div>
 
-      {selectedPhoto && (
-        <PhotoInspector
-          key={`${selectedPhoto.id}:${catalog.revision}`}
-          photo={selectedPhoto}
+      {isMultiSelectActive && selectedPhotos.length > 0 && onBulkUpdatePhotos ? (
+        <BulkPhotoInspector
+          key={`bulk:${catalog.revision}`}
+          photos={selectedPhotos}
           albums={catalog.albums}
-          viaPublicAlbum={
-            !selectedPhoto.archived &&
-            !selectedPhoto.published &&
-            publicAlbumIds.has(selectedPhoto.id)
-          }
           busy={busy}
-          onClose={() => onSelect(null)}
-          onSave={(patch) => onUpdatePhoto(selectedPhoto.id, patch)}
-          onDelete={() => onDeletePhoto(selectedPhoto.id)}
-          onOpenAlbum={onOpenAlbum}
+          onClose={clearMultiSelect}
+          onApply={(patch) => onBulkUpdatePhotos(effectiveSelectedIds, patch)}
+          onDelete={
+            onBulkDeletePhotos
+              ? async () => {
+                  await onBulkDeletePhotos(effectiveSelectedIds)
+                  clearMultiSelect()
+                }
+              : undefined
+          }
         />
+      ) : (
+        !isMultiSelectActive &&
+        selectedPhoto && (
+          <PhotoInspector
+            key={`${selectedPhoto.id}:${catalog.revision}`}
+            photo={selectedPhoto}
+            albums={catalog.albums}
+            viaPublicAlbum={
+              !selectedPhoto.archived &&
+              !selectedPhoto.published &&
+              publicAlbumIds.has(selectedPhoto.id)
+            }
+            busy={busy}
+            onClose={() => onSelect(null)}
+            onSave={(patch) => onUpdatePhoto(selectedPhoto.id, patch)}
+            onDelete={() => onDeletePhoto(selectedPhoto.id)}
+            onOpenAlbum={onOpenAlbum}
+          />
+        )
       )}
     </div>
   )

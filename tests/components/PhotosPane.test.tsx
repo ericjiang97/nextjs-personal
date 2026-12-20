@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import PhotosPane from '../../sanity/plugins/photoManager/PhotosPane'
 import type { AdminCatalog } from '../../sanity/plugins/photoManager/types'
@@ -55,6 +55,17 @@ function makeCatalog(): AdminCatalog {
         access: 'public',
         photoIds: [P1],
         coverId: P1,
+        passwordSet: false,
+      },
+      {
+        id: 'b'.repeat(32),
+        title: 'Favorites',
+        slug: 'favorites',
+        description: '',
+        published: false,
+        access: 'public',
+        photoIds: [],
+        coverId: '',
         passwordSet: false,
       },
     ],
@@ -146,5 +157,124 @@ describe('PhotosPane', () => {
     fireEvent.click(screen.getByRole('button', { name: /Drafts/i }))
     expect(screen.getByText('Draft Shot')).toBeInTheDocument()
     expect(screen.queryByText('Kyoto Temple')).toBeNull()
+  })
+
+  it('supports multi-select bulk editing for albums, downloads, tags, metadata values, and EXIF', async () => {
+    const onBulkUpdatePhotos = vi.fn().mockResolvedValue(undefined)
+    const onBulkDeletePhotos = vi.fn().mockResolvedValue(undefined)
+
+    render(
+      <PhotosPane
+        catalog={makeCatalog()}
+        selectedId={null}
+        onSelect={vi.fn()}
+        onUploadFiles={vi.fn()}
+        uploadQueue={[]}
+        onClearQueue={vi.fn()}
+        onUpdatePhoto={vi.fn().mockResolvedValue(undefined)}
+        onDeletePhoto={vi.fn().mockResolvedValue(undefined)}
+        onBulkUpdatePhotos={onBulkUpdatePhotos}
+        onBulkDeletePhotos={onBulkDeletePhotos}
+        onSaveOrder={vi.fn().mockResolvedValue(undefined)}
+        onOpenAlbum={vi.fn()}
+        busy={false}
+      />
+    )
+
+    // Enter select mode and select all visible photos
+    fireEvent.click(screen.getByRole('button', { name: /^Select$/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Select all \(2\)/i }))
+    expect(screen.getByRole('complementary', { name: 'Bulk edit photos' })).toBeInTheDocument()
+
+    const applyBtn = screen.getByRole('button', { name: 'Apply to 2 photos' })
+    expect(applyBtn).toBeDisabled()
+
+    // Downloads -> Allow download
+    fireEvent.change(screen.getByLabelText('Bulk downloads'), { target: { value: 'allow' } })
+
+    // Albums: Add to Favorites, Remove from Japan
+    fireEvent.click(screen.getByRole('button', { name: 'Add selected photos to Favorites' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove selected photos from Japan' }))
+
+    // Tags: Add tags
+    fireEvent.change(screen.getByLabelText('Bulk tags action'), { target: { value: 'add' } })
+    fireEvent.change(screen.getByLabelText('Bulk tags'), { target: { value: 'autumn, film' } })
+
+    // Location: Set value
+    fireEvent.change(screen.getByLabelText('Bulk location action'), { target: { value: 'set' } })
+    fireEvent.change(screen.getByLabelText('Bulk location'), { target: { value: 'Kyoto, Japan' } })
+
+    // Coordinates: Reject (0, 0), then provide valid coords
+    fireEvent.change(screen.getByLabelText('Bulk coordinates action'), {
+      target: { value: 'set' },
+    })
+    fireEvent.change(screen.getByLabelText('Bulk latitude'), { target: { value: '0' } })
+    fireEvent.change(screen.getByLabelText('Bulk longitude'), { target: { value: '0' } })
+    fireEvent.click(applyBtn)
+    expect(screen.getByRole('alert')).toHaveTextContent(/Enter valid lat/i)
+    expect(onBulkUpdatePhotos).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByLabelText('Bulk latitude'), { target: { value: '34.99' } })
+    fireEvent.change(screen.getByLabelText('Bulk longitude'), { target: { value: '135.79' } })
+
+    // EXIF: set Lens and clear ISO
+    fireEvent.click(screen.getByRole('button', { name: /Camera \/ EXIF metadata/i }))
+    fireEvent.change(screen.getByLabelText('Lens'), { target: { value: 'FE 20-70mm F4 G' } })
+    const isoField = screen.getByLabelText('ISO').closest('.pm-field')!
+    fireEvent.click(isoField.querySelector('button')!)
+
+    fireEvent.click(applyBtn)
+    await waitFor(() =>
+      expect(onBulkUpdatePhotos).toHaveBeenCalledWith(
+        [P2, P1],
+        {
+          downloadable: true,
+          addAlbumIds: ['b'.repeat(32)],
+          removeAlbumIds: [A1],
+          addTags: ['autumn', 'film'],
+          location: 'Kyoto, Japan',
+          coordinates: { lat: 34.99, lng: 135.79 },
+          exif: { lens: 'FE 20-70mm F4 G', iso: null },
+        }
+      )
+    )
+
+    // Quick action: Publish all
+    fireEvent.click(screen.getByRole('button', { name: /^Publish all$/i }))
+    await waitFor(() =>
+      expect(onBulkUpdatePhotos).toHaveBeenCalledWith([P2, P1], { published: true })
+    )
+
+    // Bulk delete requires confirmation
+    fireEvent.click(screen.getByRole('button', { name: /Delete \(2\)/i }))
+    expect(onBulkDeletePhotos).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: /Confirm delete \(2\)/i }))
+    await waitFor(() => expect(onBulkDeletePhotos).toHaveBeenCalledWith([P2, P1]))
+  })
+
+  it('activates bulk edit directly when clicking card selection checkboxes', () => {
+    const onSelect = vi.fn()
+    render(
+      <PhotosPane
+        catalog={makeCatalog()}
+        selectedId={P1}
+        onSelect={onSelect}
+        onUploadFiles={vi.fn()}
+        uploadQueue={[]}
+        onClearQueue={vi.fn()}
+        onUpdatePhoto={vi.fn().mockResolvedValue(undefined)}
+        onDeletePhoto={vi.fn().mockResolvedValue(undefined)}
+        onBulkUpdatePhotos={vi.fn().mockResolvedValue(undefined)}
+        onSaveOrder={vi.fn().mockResolvedValue(undefined)}
+        onOpenAlbum={vi.fn()}
+        busy={false}
+      />
+    )
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Draft Shot' }))
+    expect(onSelect).toHaveBeenCalledWith(null)
+    const bulkPanel = screen.getByRole('complementary', { name: 'Bulk edit photos' })
+    expect(bulkPanel).toBeInTheDocument()
+    expect(within(bulkPanel).getByText('1 selected')).toBeInTheDocument()
   })
 })
