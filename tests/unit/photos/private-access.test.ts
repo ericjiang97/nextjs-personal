@@ -147,6 +147,8 @@ describe('private-access helpers', () => {
             tags: ['t'],
             uploadedAt: '2026-01-01T00:00:00.000Z',
             updatedAt: '2026-01-02T00:00:00.000Z',
+            fileCreatedAt: '2025-12-01T08:00:00Z',
+            fileUpdatedAt: '2025-12-02T09:00:00Z',
             capturedDate: '2025-12-01',
             width: 800,
             height: 600,
@@ -163,6 +165,8 @@ describe('private-access helpers', () => {
     expect(cat.photos[0].src).toBe(`/photos/private/${ALBUM_ID}/media/${PHOTO_ID}/2560.jpg`)
     expect(cat.photos[0].downloadable).toBe(true)
     expect(cat.photos[0].coordinates).toEqual({ lat: 35.68, lng: 139.65 })
+    expect(cat.photos[0].fileCreatedAt).toBe('2025-12-01T08:00:00Z')
+    expect(cat.photos[0].fileUpdatedAt).toBe('2025-12-02T09:00:00Z')
     expect('linkHash' in cat.albums[0]).toBe(false)
     expect('accessVersion' in cat.albums[0]).toBe(false)
   })

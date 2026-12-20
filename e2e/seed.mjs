@@ -60,7 +60,12 @@ export async function seedE2eFixtures() {
     height: 1200,
     bg: { r: 34, g: 82, b: 118 },
     exif: {
-      IFD0: { Make: 'FUJIFILM', Model: 'X-E5', Artist: 'Private Name' },
+      IFD0: {
+        Make: 'FUJIFILM',
+        Model: 'X-E5',
+        Artist: 'Private Name',
+        DateTime: '2024:11:10 20:15:00',
+      },
       IFD2: {
         DateTimeOriginal: '2024:11:05 16:20:00',
         LensModel: 'XF23mmF2.8',

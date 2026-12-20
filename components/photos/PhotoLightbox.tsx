@@ -336,10 +336,12 @@ export default function PhotoLightbox({
 
   const formattedDate = formatCaptureDate(photo.capturedDate)
   const coordsLabel = formatCoordinates(photo.coordinates)
-  const createdLabel = formatPhotoTimestamp(photo.uploadedAt)
-  const updatedIso = photo.updatedAt || photo.uploadedAt
-  const updatedLabel = formatPhotoTimestamp(updatedIso)
-  const hasDateInfo = Boolean(formattedDate || createdLabel || updatedLabel)
+  const createdLabel = formatPhotoTimestamp(photo.fileCreatedAt)
+  const updatedLabel = formatPhotoTimestamp(photo.fileUpdatedAt)
+  const uploadedLabel = formatPhotoTimestamp(photo.uploadedAt)
+  const hasDateInfo = Boolean(
+    formattedDate || createdLabel || updatedLabel || uploadedLabel
+  )
   const cameraName = formatCameraName(photo.exif)
   const lensName = photo.exif.lens || ''
 
@@ -653,15 +655,15 @@ export default function PhotoLightbox({
                       )}
                     </dd>
                   </div>
-                  {createdLabel && (
+                  {createdLabel && photo.fileCreatedAt && (
                     <div className="flex items-baseline justify-between gap-3">
                       <dt className="shrink-0 text-[10px] font-bold tracking-wider text-neutral-400 uppercase">
                         Created
                       </dt>
                       <dd className="text-right text-[12px] font-medium whitespace-nowrap text-neutral-200 tabular-nums">
                         <time
-                          dateTime={photo.uploadedAt}
-                          title={photo.uploadedAt}
+                          dateTime={photo.fileCreatedAt}
+                          title={photo.fileCreatedAt}
                           suppressHydrationWarning
                         >
                           {createdLabel}
@@ -669,18 +671,34 @@ export default function PhotoLightbox({
                       </dd>
                     </div>
                   )}
-                  {updatedLabel && (
+                  {updatedLabel && photo.fileUpdatedAt && (
                     <div className="flex items-baseline justify-between gap-3">
                       <dt className="shrink-0 text-[10px] font-bold tracking-wider text-neutral-400 uppercase">
                         Updated
                       </dt>
                       <dd className="text-right text-[12px] font-medium whitespace-nowrap text-neutral-200 tabular-nums">
                         <time
-                          dateTime={updatedIso}
-                          title={updatedIso}
+                          dateTime={photo.fileUpdatedAt}
+                          title={photo.fileUpdatedAt}
                           suppressHydrationWarning
                         >
                           {updatedLabel}
+                        </time>
+                      </dd>
+                    </div>
+                  )}
+                  {uploadedLabel && (
+                    <div className="flex items-baseline justify-between gap-3">
+                      <dt className="shrink-0 text-[10px] font-bold tracking-wider text-neutral-400 uppercase">
+                        Uploaded
+                      </dt>
+                      <dd className="text-right text-[12px] font-medium whitespace-nowrap text-neutral-200 tabular-nums">
+                        <time
+                          dateTime={photo.uploadedAt}
+                          title={photo.uploadedAt}
+                          suppressHydrationWarning
+                        >
+                          {uploadedLabel}
                         </time>
                       </dd>
                     </div>

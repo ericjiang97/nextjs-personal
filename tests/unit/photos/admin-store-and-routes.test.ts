@@ -78,6 +78,7 @@ describe('photo admin, public, likes, and private API routes', () => {
     const form = new FormData()
     form.set('file', new File([new Uint8Array(jpeg)], 'shot.jpg', { type: 'image/jpeg' }))
     form.set('caption', 'Harbour')
+    form.set('fileUpdatedAt', '2024-06-15T10:30:00.000Z')
     const upRes = await uploadPhoto(
       new Request(`${ORIGIN}/api/photos/admin/upload`, {
         method: 'POST',
@@ -90,6 +91,7 @@ describe('photo admin, public, likes, and private API routes', () => {
     const photoId: string = upData.photo.id
     expect(upData.photo.published).toBe(false)
     expect(upData.photo.downloadable).toBeUndefined()
+    expect(upData.photo.fileUpdatedAt).toBe('2024-06-15T10:30:00.000Z')
     let rev: number = upData.catalog.revision
 
     // Validation failures on PATCH
@@ -137,6 +139,7 @@ describe('photo admin, public, likes, and private API routes', () => {
     expect(patched.photo.coordinates).toEqual({ lat: -33.86, lng: 151.22 })
     expect(patched.photo.downloadable).toBe(true)
     expect(patched.photo.updatedAt).toBeTruthy()
+    expect(patched.photo.fileUpdatedAt).toBe('2024-06-15T10:30:00.000Z')
     rev = patched.catalog.revision
 
     // Create password-protected album & rotate password while keeping access: 'password'

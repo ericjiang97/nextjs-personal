@@ -79,6 +79,8 @@ function toBasePhoto(photo: PhotoRecord): ProtectedPhotoRecord {
     exif: sanitizeExif(photo.exif),
   }
   if (photo.updatedAt) record.updatedAt = photo.updatedAt
+  if (photo.fileCreatedAt) record.fileCreatedAt = photo.fileCreatedAt
+  if (photo.fileUpdatedAt) record.fileUpdatedAt = photo.fileUpdatedAt
   const location = sanitizeLocation(photo.location)
   if (location) record.location = location
   const coordinates = sanitizeCoordinates(photo.coordinates)

@@ -38,6 +38,10 @@ export interface PhotoRecord {
   downloadable?: boolean
   uploadedAt: string
   updatedAt?: string
+  /** Original file creation timestamp (EXIF/XMP or filesystem birthtime). */
+  fileCreatedAt?: string
+  /** Original file last-modified timestamp (EXIF/XMP or filesystem mtime / File.lastModified). */
+  fileUpdatedAt?: string
   capturedDate: string
   width: number
   height: number
@@ -66,6 +70,8 @@ export interface PublishedPhoto {
   tags: string[]
   uploadedAt: string
   updatedAt?: string
+  fileCreatedAt?: string
+  fileUpdatedAt?: string
   capturedDate: string
   width: number
   height: number
@@ -136,6 +142,8 @@ export interface ProtectedPhotoRecord {
   tags: string[]
   uploadedAt: string
   updatedAt?: string
+  fileCreatedAt?: string
+  fileUpdatedAt?: string
   capturedDate: string
   width: number
   height: number

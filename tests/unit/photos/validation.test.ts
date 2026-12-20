@@ -111,7 +111,12 @@ describe('photos validation helpers', () => {
       publishedAt: '2026-01-02T00:00:00.000Z',
       protectedRelease: ID_B,
       photos: [
-        validRawPhoto({ downloadable: true, coordinates: { lat: 35.0, lng: 135.75 } }),
+        validRawPhoto({
+          downloadable: true,
+          coordinates: { lat: 35.0, lng: 135.75 },
+          fileCreatedAt: '2024-11-05T16:20:00+09:00',
+          fileUpdatedAt: '2024-11-10T20:15:00',
+        }),
         validRawPhoto({ id: ID_B, archived: true }),
         validRawPhoto({ id: 'd'.repeat(32), published: false }),
         validRawPhoto({ id: 'e'.repeat(32), kind: 'video', duration: 0 }),
@@ -144,6 +149,8 @@ describe('photos validation helpers', () => {
     expect(parsed?.photos).toHaveLength(1)
     expect(parsed?.photos[0].downloadable).toBe(true)
     expect(parsed?.photos[0].coordinates).toEqual({ lat: 35, lng: 135.75 })
+    expect(parsed?.photos[0].fileCreatedAt).toBe('2024-11-05T16:20:00+09:00')
+    expect(parsed?.photos[0].fileUpdatedAt).toBe('2024-11-10T20:15:00')
     expect(parsed?.albums).toHaveLength(1)
     expect(parsed?.albums[0].slug).toBe('japan')
     expect(parsed?.protectedRelease).toBe(ID_B)
@@ -173,6 +180,8 @@ describe('photos validation helpers', () => {
           caption: 'Cap',
           tags: [],
           uploadedAt: '2026-01-01T00:00:00.000Z',
+          fileCreatedAt: '2025-12-01T08:00:00Z',
+          fileUpdatedAt: '2025-12-02T09:30:00Z',
           capturedDate: '2025-12-01',
           width: 800,
           height: 600,
@@ -185,12 +194,22 @@ describe('photos validation helpers', () => {
     const ok = parseProtectedRelease(baseRelease)
     expect(ok).not.toBeNull()
     expect(ok?.photos[0].downloadable).toBe(true)
+    expect(ok?.photos[0].fileCreatedAt).toBe('2025-12-01T08:00:00Z')
+    expect(ok?.photos[0].fileUpdatedAt).toBe('2025-12-02T09:30:00Z')
 
     // Non-boolean downloadable rejected
     expect(
       parseProtectedRelease({
         ...baseRelease,
         photos: [{ ...baseRelease.photos[0], downloadable: 'yes' }],
+      })
+    ).toBeNull()
+
+    // Non-string fileCreatedAt rejected
+    expect(
+      parseProtectedRelease({
+        ...baseRelease,
+        photos: [{ ...baseRelease.photos[0], fileCreatedAt: 12345 }],
       })
     ).toBeNull()
 

@@ -32,6 +32,7 @@ import {
   sanitizeExif,
   sanitizeLocation,
   sanitizeTags,
+  sanitizeTimestamp,
 } from './validation'
 
 const WORKING_CATALOG_KEY = 'working/catalog.json'
@@ -133,6 +134,10 @@ function normalizePhotoRecord(raw: unknown): PhotoRecord | null {
   }
   if (typeof raw.filename === 'string' && raw.filename) record.filename = raw.filename
   if (typeof raw.updatedAt === 'string' && raw.updatedAt) record.updatedAt = raw.updatedAt
+  const fileCreatedAt = sanitizeTimestamp(raw.fileCreatedAt)
+  if (fileCreatedAt) record.fileCreatedAt = fileCreatedAt
+  const fileUpdatedAt = sanitizeTimestamp(raw.fileUpdatedAt)
+  if (fileUpdatedAt) record.fileUpdatedAt = fileUpdatedAt
   if (raw.archived) record.archived = true
   if (raw.downloadable === true) record.downloadable = true
   const location = sanitizeLocation(raw.location)
@@ -545,6 +550,8 @@ export interface IngestUploadOptions {
   location?: string
   tags?: string[]
   capturedDate?: string
+  fileCreatedAt?: string
+  fileUpdatedAt?: string
 }
 
 export async function ingestAndAddPhoto(
@@ -558,6 +565,8 @@ export async function ingestAndAddPhoto(
   try {
     processed = await processImageUpload(buffer, {
       overrideDate: options.capturedDate,
+      fileCreatedAt: options.fileCreatedAt,
+      fileUpdatedAt: options.fileUpdatedAt,
     })
   } catch (err) {
     if (err instanceof ImageValidationError) {
@@ -591,6 +600,8 @@ export async function ingestAndAddPhoto(
     ...(options.downloadable ? { downloadable: true } : {}),
     uploadedAt: nowIso,
     updatedAt: nowIso,
+    ...(processed.fileCreatedAt ? { fileCreatedAt: processed.fileCreatedAt } : {}),
+    ...(processed.fileUpdatedAt ? { fileUpdatedAt: processed.fileUpdatedAt } : {}),
     capturedDate: processed.capturedDate,
     width: processed.width,
     height: processed.height,

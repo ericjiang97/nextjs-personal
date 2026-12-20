@@ -269,21 +269,88 @@ function formatExifExposureRational(seconds) {
   return formatExifRational(seconds, 10)
 }
 
+const ISO_TIMESTAMP_RE =
+  /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,6})?)?(Z|[+-]\d{2}:?\d{2})?$/
+
+function sanitizeTimestamp(input) {
+  if (typeof input !== 'string') return undefined
+  const trimmed = input.trim()
+  if (!trimmed || trimmed.length > 64) return undefined
+  const match = ISO_TIMESTAMP_RE.exec(trimmed)
+  if (!match) return undefined
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  const hour = Number(match[4])
+  const minute = Number(match[5])
+  const second = Number(match[6] || 0)
+  if (
+    year < 1900 ||
+    year > 2100 ||
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > 31 ||
+    hour > 23 ||
+    minute > 59 ||
+    second > 59
+  ) {
+    return undefined
+  }
+  const normalized = trimmed.includes(' ') ? trimmed.replace(' ', 'T') : trimmed
+  const ms = match[7]
+    ? Date.parse(normalized)
+    : Date.UTC(year, month - 1, day, hour, minute, second)
+  if (!Number.isFinite(ms) || ms <= 0) return undefined
+  return normalized
+}
+
+function parseExifOffset(value) {
+  if (typeof value !== 'string') return ''
+  const trimmed = value.trim()
+  if (trimmed === 'Z') return '+00:00'
+  if (/^[+-]\d{2}:\d{2}$/.test(trimmed)) return trimmed
+  if (/^[+-]\d{4}$/.test(trimmed)) return `${trimmed.slice(0, 3)}:${trimmed.slice(3)}`
+  return ''
+}
+
 function parseExifTimestamp(value) {
-  if (typeof value !== 'string') return { date: '', exifDateTime: '', offset: '' }
+  if (typeof value !== 'string') {
+    return { date: '', time: '', hasTime: false, exifDateTime: '', offset: '' }
+  }
   const date = parseExifCalendarDate(value)
-  if (!date) return { date: '', exifDateTime: '', offset: '' }
+  if (!date) {
+    return { date: '', time: '', hasTime: false, exifDateTime: '', offset: '' }
+  }
   const timeMatch = /[T ](\d{2}):(\d{2}):(\d{2})/.exec(value)
+  const hasTime = Boolean(timeMatch)
   const time = timeMatch ? `${timeMatch[1]}:${timeMatch[2]}:${timeMatch[3]}` : '00:00:00'
   const offsetMatch = /([+-]\d{2}:?\d{2}|Z)\s*$/.exec(value.trim())
-  let offset = ''
-  if (offsetMatch) {
-    const raw = offsetMatch[1]
-    if (raw === 'Z') offset = '+00:00'
-    else if (raw.length === 5) offset = `${raw.slice(0, 3)}:${raw.slice(3)}`
-    else offset = raw
-  }
-  return { date, exifDateTime: `${date.replaceAll('-', ':')} ${time}`, offset }
+  const offset = offsetMatch ? parseExifOffset(offsetMatch[1]) : ''
+  return { date, time, hasTime, exifDateTime: `${date.replaceAll('-', ':')} ${time}`, offset }
+}
+
+function toIsoTimestamp(ts, explicitOffset = '') {
+  if (!ts.date || !ts.hasTime) return undefined
+  const offset = parseExifOffset(explicitOffset) || ts.offset
+  return sanitizeTimestamp(`${ts.date}T${ts.time}${offset}`)
+}
+
+function extractFilesystemTimestamps(stats) {
+  const mtimeMs =
+    typeof stats?.mtimeMs === 'number' && Number.isFinite(stats.mtimeMs) && stats.mtimeMs > 0
+      ? stats.mtimeMs
+      : 0
+  const birthMs =
+    typeof stats?.birthtimeMs === 'number' &&
+    Number.isFinite(stats.birthtimeMs) &&
+    stats.birthtimeMs > 0
+      ? stats.birthtimeMs
+      : 0
+  const fileUpdatedAt = mtimeMs > 0 ? new Date(mtimeMs).toISOString() : undefined
+  const createdMs = birthMs > 0 ? (mtimeMs > 0 ? Math.min(birthMs, mtimeMs) : birthMs) : 0
+  const fileCreatedAt = createdMs > 0 ? new Date(createdMs).toISOString() : undefined
+  return { fileCreatedAt, fileUpdatedAt }
 }
 
 function sanitizeCoordinates(rawLat, rawLng) {
@@ -350,6 +417,10 @@ async function extractSafeExif(buffer) {
           'FocalLength',
           'DateTimeOriginal',
           'OffsetTimeOriginal',
+          'CreateDate',
+          'OffsetTimeDigitized',
+          'ModifyDate',
+          'OffsetTime',
         ],
         reviveValues: false,
         gps: false,
@@ -382,21 +453,28 @@ async function extractSafeExif(buffer) {
     if (focalLength) exif.focalLength = focalLength
 
     // Use only the true photo-taken date (EXIF DateTimeOriginal, tag 0x9003).
-    // Deliberately ignore CreateDate / DateTimeDigitized / ModifyDate because
-    // image editors write the export timestamp there when DateTimeOriginal is absent.
+    // Deliberately ignore CreateDate / DateTimeDigitized / ModifyDate for capturedDate
+    // because image editors write the export timestamp there when DateTimeOriginal is absent.
     let ts = parseExifTimestamp(raw.DateTimeOriginal)
-    let offsetTimeOriginal =
-      typeof raw.OffsetTimeOriginal === 'string' &&
-      /^[+-]\d{2}:\d{2}$/.test(raw.OffsetTimeOriginal.trim())
-        ? raw.OffsetTimeOriginal.trim()
-        : ts.offset
+    let offsetTimeOriginal = parseExifOffset(raw.OffsetTimeOriginal) || ts.offset
+    const createTs = parseExifTimestamp(raw.CreateDate)
+    const offsetTimeDigitized = parseExifOffset(raw.OffsetTimeDigitized) || createTs.offset
+    const modifyTs = parseExifTimestamp(raw.ModifyDate)
+    const offsetTime = parseExifOffset(raw.OffsetTime) || modifyTs.offset
+
+    let fileCreatedAt =
+      toIsoTimestamp(createTs, offsetTimeDigitized) ||
+      toIsoTimestamp(ts, offsetTimeOriginal)
+    let fileUpdatedAt = toIsoTimestamp(modifyTs, offsetTime)
 
     // Pass 2: Fallback for Lightroom/editor exports where EXIF IFD is stripped
-    // and capture date/lens live in XMP (`exif:DateTimeOriginal`, `photoshop:DateCreated`).
+    // and capture/file timestamps or lens live in XMP.
     // Strictly copy only allowlisted fields; creator, rights, serials, filenames,
-    // history, ModifyDate, CreateDate, and GPS are ignored.
+    // history, and GPS are ignored here.
     const needsFallback =
       !ts.date ||
+      !fileCreatedAt ||
+      !fileUpdatedAt ||
       !exif.make ||
       !exif.camera ||
       !exif.lens ||
@@ -421,6 +499,7 @@ async function extractSafeExif(buffer) {
         })
         .catch(() => null)
       if (xmp && typeof xmp === 'object') {
+        const xmpRoot = xmp.xmp && typeof xmp.xmp === 'object' ? xmp.xmp : {}
         const xmpTiff = xmp.tiff && typeof xmp.tiff === 'object' ? xmp.tiff : {}
         const xmpExif = xmp.exif && typeof xmp.exif === 'object' ? xmp.exif : {}
         const xmpExifEx = xmp.exifEX && typeof xmp.exifEX === 'object' ? xmp.exifEX : {}
@@ -480,6 +559,18 @@ async function extractSafeExif(buffer) {
           ts = origTs.date ? origTs : parseExifTimestamp(xmpPhotoshop.DateCreated)
           if (!offsetTimeOriginal && ts.offset) offsetTimeOriginal = ts.offset
         }
+        if (!fileCreatedAt) {
+          fileCreatedAt =
+            toIsoTimestamp(parseExifTimestamp(xmpRoot.CreateDate)) ||
+            toIsoTimestamp(parseExifTimestamp(xmpExif.DateTimeDigitized)) ||
+            toIsoTimestamp(parseExifTimestamp(xmpExif.DateTimeOriginal)) ||
+            toIsoTimestamp(parseExifTimestamp(xmpPhotoshop.DateCreated))
+        }
+        if (!fileUpdatedAt) {
+          fileUpdatedAt =
+            toIsoTimestamp(parseExifTimestamp(xmpRoot.ModifyDate)) ||
+            toIsoTimestamp(parseExifTimestamp(xmpRoot.MetadataDate))
+        }
       }
     }
 
@@ -500,7 +591,14 @@ async function extractSafeExif(buffer) {
         : undefined
 
     // GPS is intentionally omitted from `embedExif` so downloadable JPEGs stay stripped.
-    return { exif, capturedDate: ts.date, coordinates, embedExif }
+    return {
+      exif,
+      capturedDate: ts.date,
+      ...(fileCreatedAt ? { fileCreatedAt } : {}),
+      ...(fileUpdatedAt ? { fileUpdatedAt } : {}),
+      coordinates,
+      embedExif,
+    }
   } catch {
     return { exif: {}, capturedDate: '', embedExif: null }
   }
@@ -586,9 +684,14 @@ async function ingestImage(filePath, flags) {
   const {
     exif,
     capturedDate: exifDate,
+    fileCreatedAt: exifFileCreatedAt,
+    fileUpdatedAt: exifFileUpdatedAt,
     coordinates: exifCoordinates,
     embedExif,
   } = await extractSafeExif(inputBuffer)
+  const fsTimestamps = extractFilesystemTimestamps(stats)
+  const fileCreatedAt = exifFileCreatedAt || fsTimestamps.fileCreatedAt
+  const fileUpdatedAt = exifFileUpdatedAt || fsTimestamps.fileUpdatedAt
   let coordinates = exifCoordinates
   if (flags['clear-coords']) {
     coordinates = undefined
@@ -636,6 +739,8 @@ async function ingestImage(filePath, flags) {
     ...(flags.downloadable ? { downloadable: true } : {}),
     uploadedAt: nowIso,
     updatedAt: nowIso,
+    ...(fileCreatedAt ? { fileCreatedAt } : {}),
+    ...(fileUpdatedAt ? { fileUpdatedAt } : {}),
     capturedDate,
     width,
     height,
@@ -650,6 +755,7 @@ async function ingestVideo(filePath, flags) {
   if (stats.size > MAX_VIDEO_BYTES) {
     throw new Error(`Video exceeds 512 MiB limit (${filePath})`)
   }
+  const fsTimestamps = extractFilesystemTimestamps(stats)
 
   let probeRaw
   try {
@@ -659,7 +765,7 @@ async function ingestVideo(filePath, flags) {
       '-select_streams',
       'v:0',
       '-show_entries',
-      'stream=width,height,side_data_list:format=duration',
+      'stream=width,height,side_data_list:format=duration:format_tags=creation_time',
       '-of',
       'json',
       filePath,
@@ -676,6 +782,9 @@ async function ingestVideo(filePath, flags) {
   if (!Number.isFinite(duration) || duration <= 0 || duration > MAX_VIDEO_SECONDS) {
     throw new Error(`Video duration must be between 0 and ${MAX_VIDEO_SECONDS} seconds.`)
   }
+  const fileCreatedAt =
+    sanitizeTimestamp(probeRaw?.format?.tags?.creation_time) || fsTimestamps.fileCreatedAt
+  const fileUpdatedAt = fsTimestamps.fileUpdatedAt
 
   const id = generateId()
   const outDir = path.join(WORKING_MEDIA_DIR, id)
@@ -746,6 +855,8 @@ async function ingestVideo(filePath, flags) {
       ...(flags.downloadable ? { downloadable: true } : {}),
       uploadedAt: nowIso,
       updatedAt: nowIso,
+      ...(fileCreatedAt ? { fileCreatedAt } : {}),
+      ...(fileUpdatedAt ? { fileUpdatedAt } : {}),
       capturedDate: flags.date ? String(flags.date) : '',
       width: posterMeta.width || 1280,
       height: posterMeta.height || 720,
@@ -811,6 +922,8 @@ function buildPublication(working, { nowIso, releaseId, publicMediaUrl }) {
       exif: p.exif || {},
     }
     if (p.updatedAt) rec.updatedAt = p.updatedAt
+    if (p.fileCreatedAt) rec.fileCreatedAt = p.fileCreatedAt
+    if (p.fileUpdatedAt) rec.fileUpdatedAt = p.fileUpdatedAt
     if (p.location) rec.location = p.location
     if (p.coordinates) {
       const cleanCoords = sanitizeCoordinates(p.coordinates.lat, p.coordinates.lng)
@@ -1260,6 +1373,8 @@ async function seedDemo() {
     let height = s.h
     let extractedExif = {}
     let extractedDate = ''
+    let extractedFileCreatedAt
+    let extractedFileUpdatedAt
     let extractedEmbedExif = null
 
     const previewPath = resolveWallpaperPreview(s)
@@ -1271,8 +1386,13 @@ async function seedDemo() {
         const parsed = await extractSafeExif(metaBuf)
         extractedExif = parsed.exif
         extractedDate = parsed.capturedDate
+        extractedFileCreatedAt = parsed.fileCreatedAt
+        extractedFileUpdatedAt = parsed.fileUpdatedAt
         extractedEmbedExif = parsed.embedExif
       }
+      const fsTimestamps = extractFilesystemTimestamps(statSync(metaSource || previewPath))
+      if (!extractedFileCreatedAt) extractedFileCreatedAt = fsTimestamps.fileCreatedAt
+      if (!extractedFileUpdatedAt) extractedFileUpdatedAt = fsTimestamps.fileUpdatedAt
       const meta = await sharp(buf).metadata()
       const rotated = (meta.orientation || 1) >= 5
       width = (rotated ? meta.height : meta.width) || s.w
@@ -1312,6 +1432,8 @@ async function seedDemo() {
       published: s.pub,
       uploadedAt: new Date(Date.now() - (samples.length - i) * 3600_000).toISOString(),
       updatedAt: new Date(Date.now() - (samples.length - i) * 3600_000).toISOString(),
+      ...(extractedFileCreatedAt ? { fileCreatedAt: extractedFileCreatedAt } : {}),
+      ...(extractedFileUpdatedAt ? { fileUpdatedAt: extractedFileUpdatedAt } : {}),
       capturedDate: extractedDate,
       width,
       height,

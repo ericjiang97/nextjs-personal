@@ -69,6 +69,8 @@ export async function POST(request: Request) {
         location: typeof body.location === 'string' ? body.location : '',
         tags,
         capturedDate: typeof body.capturedDate === 'string' ? body.capturedDate : undefined,
+        fileCreatedAt: typeof body.fileCreatedAt === 'string' ? body.fileCreatedAt : undefined,
+        fileUpdatedAt: typeof body.fileUpdatedAt === 'string' ? body.fileUpdatedAt : undefined,
       },
       storage
     )

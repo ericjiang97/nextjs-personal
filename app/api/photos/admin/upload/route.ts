@@ -67,6 +67,8 @@ export async function POST(request: Request) {
         location: readFormString(form, 'location'),
         tags,
         capturedDate: readFormString(form, 'capturedDate') || undefined,
+        fileCreatedAt: readFormString(form, 'fileCreatedAt') || undefined,
+        fileUpdatedAt: readFormString(form, 'fileUpdatedAt') || undefined,
       },
       storage
     )

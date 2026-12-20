@@ -25,15 +25,42 @@ export function formatCaptureDate(value: string | undefined): string {
   }).format(parsed)
 }
 
+const WALL_CLOCK_TS_RE =
+  /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/
+
 /**
- * Formats an ISO upload/update timestamp for display in the visitor's local
- * timezone. Render inside `<time suppressHydrationWarning>` so SSR UTC output
- * reconciles cleanly on hydration.
+ * Formats an ISO timestamp for display.
+ * - Zoned timestamps (`Z` or `±HH:MM`) are rendered in the visitor's local
+ *   timezone (render inside `<time suppressHydrationWarning>`).
+ * - Timezone-less wall-clock timestamps (e.g. EXIF `YYYY-MM-DDTHH:mm:ss`) are
+ *   rendered in UTC so camera wall-clock times never shift across timezones.
  */
 export function formatPhotoTimestamp(value: string | undefined): string {
   if (!value) return ''
   const trimmed = value.trim()
   if (!trimmed) return ''
+  const wallClock = WALL_CLOCK_TS_RE.exec(trimmed)
+  if (wallClock) {
+    const parsed = new Date(
+      Date.UTC(
+        Number(wallClock[1]),
+        Number(wallClock[2]) - 1,
+        Number(wallClock[3]),
+        Number(wallClock[4]),
+        Number(wallClock[5]),
+        Number(wallClock[6] || 0)
+      )
+    )
+    if (Number.isNaN(parsed.getTime()) || parsed.getTime() <= 0) return ''
+    return new Intl.DateTimeFormat('en-US', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZone: 'UTC',
+    }).format(parsed)
+  }
   const parsed = new Date(trimmed)
   if (Number.isNaN(parsed.getTime()) || parsed.getTime() <= 0) return ''
   return new Intl.DateTimeFormat('en-US', {

@@ -179,6 +179,13 @@ export async function uploadPhotoFile(
     onStage?: (stage: 'uploading' | 'processing', progress?: number) => void
   }
 ): Promise<{ photo: PhotoRecord; catalog: AdminCatalog }> {
+  const fileUpdatedAt =
+    typeof file.lastModified === 'number' &&
+    Number.isFinite(file.lastModified) &&
+    file.lastModified > 0
+      ? new Date(file.lastModified).toISOString()
+      : undefined
+
   if (options.directUpload) {
     const contentType = inferImageMime(file)
     options.onStage?.('uploading', 0)
@@ -213,6 +220,7 @@ export async function uploadPhotoFile(
         filename: file.name,
         publish: Boolean(options.publish),
         albumId: options.albumId || undefined,
+        ...(fileUpdatedAt ? { fileUpdatedAt } : {}),
       },
     })
   }
@@ -222,6 +230,7 @@ export async function uploadPhotoFile(
   form.set('file', file)
   if (options.publish) form.set('publish', 'true')
   if (options.albumId) form.set('albumId', options.albumId)
+  if (fileUpdatedAt) form.set('fileUpdatedAt', fileUpdatedAt)
 
   const res = await fetch(`${BASE}/upload`, {
     method: 'POST',
