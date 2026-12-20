@@ -5,6 +5,7 @@ import type {
   AdminCatalog,
   AdminSession,
   AlbumAccess,
+  BulkPhotoPatch,
   PhotoCoordinates,
   PhotoExif,
   PhotoRecord,
@@ -101,6 +102,26 @@ export function deletePhoto(
   id: string
 ): Promise<{ deletedId: string; catalog: AdminCatalog }> {
   return requestJson(`/photos/${id}`, { method: 'DELETE' })
+}
+
+export function bulkUpdatePhotos(
+  photoIds: string[],
+  patch: BulkPhotoPatch & { expectedRevision?: number }
+): Promise<{ updatedIds: string[]; updatedCount: number; catalog: AdminCatalog }> {
+  return requestJson('/photos/bulk', {
+    method: 'PATCH',
+    body: { photoIds, ...patch },
+  })
+}
+
+export function bulkDeletePhotos(
+  photoIds: string[],
+  expectedRevision?: number
+): Promise<{ deletedIds: string[]; deletedCount: number; catalog: AdminCatalog }> {
+  return requestJson('/photos/bulk', {
+    method: 'DELETE',
+    body: { photoIds, expectedRevision },
+  })
 }
 
 export function savePhotostreamOrder(

@@ -18,7 +18,7 @@ export const SCRYPT_HASH_RE =
 export const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 export const VARIANT_RE = /^(?:(640|1280|2560)\.jpg|video\.mp4)$/
 
-const EXIF_KEYS: ReadonlyArray<keyof PhotoExif> = [
+export const EXIF_KEYS: ReadonlyArray<keyof PhotoExif> = [
   'make',
   'camera',
   'lens',
@@ -28,7 +28,7 @@ const EXIF_KEYS: ReadonlyArray<keyof PhotoExif> = [
   'focalLength',
 ]
 
-const MAX_META_BYTES = 300
+export const MAX_META_BYTES = 300
 const MAX_BLURHASH_LEN = 166
 const MIN_BLURHASH_LEN = 6
 

@@ -18,6 +18,8 @@ import AlbumsPane from './AlbumsPane'
 import PhotosPane from './PhotosPane'
 import {
   ApiError,
+  bulkDeletePhotos,
+  bulkUpdatePhotos,
   createAlbum,
   deleteAlbum,
   deletePhoto,
@@ -546,6 +548,42 @@ export default function PhotoManagerTool() {
               notify('Photo deleted. Publish to update the live gallery.', 'success')
             } catch (err) {
               handleApiError(err, 'Failed to delete photo.')
+            } finally {
+              setBusy(false)
+            }
+          }}
+          onBulkUpdatePhotos={async (ids, patch) => {
+            setBusy(true)
+            try {
+              const res = await bulkUpdatePhotos(ids, {
+                ...patch,
+                expectedRevision: catalog.revision,
+              })
+              setCatalog(res.catalog)
+              notify(
+                `Updated ${res.updatedCount} photo${res.updatedCount === 1 ? '' : 's'}.`,
+                'success'
+              )
+            } catch (err) {
+              handleApiError(err, 'Failed to update selected photos.')
+            } finally {
+              setBusy(false)
+            }
+          }}
+          onBulkDeletePhotos={async (ids) => {
+            setBusy(true)
+            try {
+              const res = await bulkDeletePhotos(ids, catalog.revision)
+              setCatalog(res.catalog)
+              if (selectedPhotoId && res.deletedIds.includes(selectedPhotoId)) {
+                setSelectedPhotoId(null)
+              }
+              notify(
+                `Deleted ${res.deletedCount} photo${res.deletedCount === 1 ? '' : 's'}. Publish to update the live gallery.`,
+                'success'
+              )
+            } catch (err) {
+              handleApiError(err, 'Failed to delete selected photos.')
             } finally {
               setBusy(false)
             }

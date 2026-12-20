@@ -137,6 +137,70 @@ test.describe('Photos admin API (auth, CSRF, CRUD, publish, logout)', () => {
     expect(pubData.summary.publicPhotos).toBe(5)
     expect(pubData.summary.publicAlbums).toBe(3)
 
+    // Bulk photo metadata update & bulk delete
+    const bulkUp1 = await request.post('/api/photos/admin/upload', {
+      headers: { Origin: origin, Cookie: cookiePair },
+      multipart: {
+        file: { name: 'bulk-1.jpg', mimeType: 'image/jpeg', buffer: jpeg },
+        caption: 'Bulk One',
+      },
+    })
+    expect(bulkUp1.status()).toBe(201)
+    const bulkId1: string = (await bulkUp1.json()).photo.id
+
+    const bulkUp2 = await request.post('/api/photos/admin/upload', {
+      headers: { Origin: origin, Cookie: cookiePair },
+      multipart: {
+        file: { name: 'bulk-2.jpg', mimeType: 'image/jpeg', buffer: jpeg },
+        caption: 'Bulk Two',
+      },
+    })
+    expect(bulkUp2.status()).toBe(201)
+    const bulkUp2Data = await bulkUp2.json()
+    const bulkId2: string = bulkUp2Data.photo.id
+    rev = bulkUp2Data.catalog.revision
+
+    const bulkPatch = await request.patch('/api/photos/admin/photos/bulk', {
+      headers: { Origin: origin, Cookie: cookiePair },
+      data: {
+        expectedRevision: rev,
+        photoIds: [bulkId1, bulkId2],
+        downloadable: true,
+        location: 'Osaka, Japan',
+        addTags: ['japan', 'street'],
+        addAlbumIds: [tempAlbumId],
+        exif: { lens: 'XF23mmF2.8' },
+      },
+    })
+    expect(bulkPatch.status()).toBe(200)
+    const bulkPatchData = await bulkPatch.json()
+    expect(bulkPatchData.updatedCount).toBe(2)
+    rev = bulkPatchData.catalog.revision
+    const updatedBulkPhotos = bulkPatchData.catalog.photos.filter(
+      (p: { id: string }) => p.id === bulkId1 || p.id === bulkId2
+    )
+    expect(updatedBulkPhotos).toHaveLength(2)
+    for (const p of updatedBulkPhotos) {
+      expect(p.downloadable).toBe(true)
+      expect(p.location).toBe('Osaka, Japan')
+      expect(p.tags).toEqual(['japan', 'street'])
+      expect(p.exif.lens).toBe('XF23mmF2.8')
+    }
+    const updatedTempAlbum = bulkPatchData.catalog.albums.find(
+      (a: { id: string }) => a.id === tempAlbumId
+    )
+    expect(updatedTempAlbum.photoIds).toEqual(expect.arrayContaining([uploadedId, bulkId1, bulkId2]))
+
+    // Clean up bulk photos via bulk DELETE
+    const bulkDel = await request.delete('/api/photos/admin/photos/bulk', {
+      headers: { Origin: origin, Cookie: cookiePair },
+      data: { expectedRevision: rev, photoIds: [bulkId1, bulkId2] },
+    })
+    expect(bulkDel.status()).toBe(200)
+    const bulkDelData = await bulkDel.json()
+    expect(bulkDelData.deletedCount).toBe(2)
+    rev = bulkDelData.catalog.revision
+
     // Clean up uploaded photo & temporary album and re-publish so other tests stay deterministic
     expect(
       (

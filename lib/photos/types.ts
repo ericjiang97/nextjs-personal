@@ -183,3 +183,22 @@ export interface LikesResponse {
   enabled: boolean
   counts: Record<string, number>
 }
+
+export type BulkExifPatch = Partial<Record<keyof PhotoExif, string | null>>
+
+export interface BulkPhotoPatch {
+  caption?: string | null
+  alt?: string | null
+  location?: string | null
+  coordinates?: PhotoCoordinates | null
+  capturedDate?: string | null
+  tags?: string[]
+  addTags?: string[]
+  removeTags?: string[]
+  exif?: BulkExifPatch
+  published?: boolean
+  archived?: boolean
+  downloadable?: boolean
+  addAlbumIds?: string[]
+  removeAlbumIds?: string[]
+}
