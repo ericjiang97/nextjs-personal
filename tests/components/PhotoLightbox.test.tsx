@@ -108,7 +108,7 @@ describe('PhotoLightbox', () => {
     expect(video).toHaveAttribute('controlsList', 'nodownload')
   })
 
-  it('expands metadata info panel with EXIF, coordinates link, file timestamps, uploaded time, and triggers onLike', () => {
+  it('opens the EXIF info sidebar with EXIF, coordinates link, file timestamps, uploaded time, and triggers onLike', () => {
     const onLike = vi.fn()
     render(
       <PhotoLightbox
@@ -125,7 +125,23 @@ describe('PhotoLightbox', () => {
     fireEvent.click(screen.getByRole('button', { name: /Like photograph/i }))
     expect(onLike).toHaveBeenCalledWith(photos[0].id)
 
-    fireEvent.click(screen.getByRole('button', { name: /Nov 5, 2024/i }))
+    expect(
+      screen.queryByRole('complementary', { name: 'Camera and photograph details' })
+    ).toBeNull()
+
+    const infoToggle = screen.getByRole('button', { name: 'Photo info' })
+    expect(infoToggle).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(infoToggle)
+
+    expect(screen.getByRole('button', { name: 'Hide photo info' })).toHaveAttribute(
+      'aria-expanded',
+      'true'
+    )
+    const sidebar = screen.getByRole('complementary', {
+      name: 'Camera and photograph details',
+    })
+    expect(sidebar).toBeInTheDocument()
+    expect(screen.getByText('1200 × 1600 px')).toBeInTheDocument()
     expect(screen.getByText('SONY ILCE-7M4')).toBeInTheDocument()
     expect(screen.getByText('~34.99° N, 135.79° E')).toBeInTheDocument()
     expect(screen.getByText('Taken')).toBeInTheDocument()
@@ -137,6 +153,74 @@ describe('PhotoLightbox', () => {
     expect(
       screen.getByText('Uploaded').closest('div')?.querySelector('time')
     ).toHaveAttribute('dateTime', '2026-01-01T00:00:00.000Z')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close info' }))
+    expect(
+      screen.queryByRole('complementary', { name: 'Camera and photograph details' })
+    ).toBeNull()
+
+    // Keyboard shortcut 'i' toggles the panel back open and closed
+    fireEvent.keyDown(window, { key: 'i' })
+    expect(
+      screen.getByRole('complementary', { name: 'Camera and photograph details' })
+    ).toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'I' })
+    expect(
+      screen.queryByRole('complementary', { name: 'Camera and photograph details' })
+    ).toBeNull()
+  })
+
+  it('supports continuous zooming via the zoom slider, +/- buttons, reset readout, and hides zoom controls on videos', () => {
+    const onChangeIndex = vi.fn()
+    const { rerender } = render(
+      <PhotoLightbox
+        photos={photos}
+        index={0}
+        onChangeIndex={onChangeIndex}
+        onClose={vi.fn()}
+      />
+    )
+
+    const img = screen.getByAltText('Downloadable shot')
+    const slider = screen.getByRole('slider', { name: 'Zoom level' })
+    const zoomInBtn = screen.getByRole('button', { name: 'Zoom in' })
+    const zoomOutBtn = screen.getByRole('button', { name: 'Zoom out' })
+
+    expect(slider).toHaveValue('1')
+    expect(zoomOutBtn).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Zoom 100%' })).toBeDisabled()
+
+    // Scrub slider to 250%
+    fireEvent.change(slider, { target: { value: '2.5' } })
+    expect(slider).toHaveValue('2.5')
+    expect(img.style.transform).toContain('scale(2.5)')
+    expect(screen.getByRole('button', { name: 'Reset zoom (250%)' })).toBeEnabled()
+
+    // Arrow keys while focused on the slider do not navigate between photos
+    fireEvent.keyDown(slider, { key: 'ArrowRight' })
+    expect(onChangeIndex).not.toHaveBeenCalled()
+
+    // Step buttons adjust zoom by 0.25
+    fireEvent.click(zoomInBtn)
+    expect(slider).toHaveValue('2.75')
+    fireEvent.click(zoomOutBtn)
+    expect(slider).toHaveValue('2.5')
+
+    // Clicking the zoom percentage resets back to 100%
+    fireEvent.click(screen.getByRole('button', { name: 'Reset zoom (250%)' }))
+    expect(slider).toHaveValue('1')
+    expect(img.style.transform).toContain('scale(1)')
+
+    // Videos do not show image zoom controls
+    rerender(
+      <PhotoLightbox
+        photos={photos}
+        index={2}
+        onChangeIndex={onChangeIndex}
+        onClose={vi.fn()}
+      />
+    )
+    expect(screen.queryByRole('slider', { name: 'Zoom level' })).toBeNull()
   })
 
   it('omits Created and Updated rows when original file timestamps are absent while still showing Uploaded', () => {
@@ -149,11 +233,27 @@ describe('PhotoLightbox', () => {
       />
     )
 
-    fireEvent.click(screen.getByRole('button', { name: /Photo info/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Photo info' }))
     expect(screen.getByText('Taken')).toBeInTheDocument()
     expect(screen.getByText('Unknown')).toBeInTheDocument()
     expect(screen.queryByText('Created')).toBeNull()
     expect(screen.queryByText('Updated')).toBeNull()
     expect(screen.getByText('Uploaded')).toBeInTheDocument()
+  })
+
+  it('uses video info labels and renders duration in the sidebar for videos', () => {
+    render(
+      <PhotoLightbox
+        photos={photos}
+        index={2}
+        onChangeIndex={vi.fn()}
+        onClose={vi.fn()}
+      />
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Video info' }))
+    expect(screen.getByRole('button', { name: 'Hide video info' })).toBeInTheDocument()
+    expect(screen.getByText('Duration')).toBeInTheDocument()
+    expect(screen.getByText('0:12')).toBeInTheDocument()
   })
 })

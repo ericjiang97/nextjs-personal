@@ -181,18 +181,24 @@ test.describe('Public photowall, sorting, lightbox, likes, and downloadable cont
     expect(clampedBox!.x + clampedBox!.width).toBeLessThanOrEqual(1272)
     expect(clampedBox!.y + clampedBox!.height).toBeLessThanOrEqual(792)
 
-    // Open Photo info via context menu
+    // Open Photo info sidebar via context menu
     await lbMenu.getByRole('menuitem', { name: 'Photo info' }).click()
-    await expect(dialog.getByText('FUJIFILM X-E5')).toBeVisible()
-    const coordsLink = dialog.getByRole('link', { name: /^~\d+\.\d{2}° N, \d+\.\d{2}° E$/ })
+    const infoSidebar = dialog.getByRole('complementary', {
+      name: 'Camera and photograph details',
+    })
+    await expect(infoSidebar).toBeVisible()
+    await expect(infoSidebar.getByText('FUJIFILM X-E5')).toBeVisible()
+    const coordsLink = infoSidebar.getByRole('link', {
+      name: /^~\d+\.\d{2}° N, \d+\.\d{2}° E$/,
+    })
     await expect(coordsLink).toBeVisible()
     await expect(coordsLink).toHaveAttribute('href', /openstreetmap\.org/)
-    await expect(dialog.getByText('Taken')).toBeVisible()
-    await expect(dialog.getByText('Created')).toBeVisible()
-    await expect(dialog.getByText('Nov 5, 2024, 4:20 PM')).toBeVisible()
-    await expect(dialog.getByText('Updated')).toBeVisible()
-    await expect(dialog.getByText('Nov 10, 2024, 8:15 PM')).toBeVisible()
-    await expect(dialog.getByText('Uploaded')).toBeVisible()
+    await expect(infoSidebar.getByText('Taken')).toBeVisible()
+    await expect(infoSidebar.getByText('Created')).toBeVisible()
+    await expect(infoSidebar.getByText('Nov 5, 2024, 4:20 PM')).toBeVisible()
+    await expect(infoSidebar.getByText('Updated')).toBeVisible()
+    await expect(infoSidebar.getByText('Nov 10, 2024, 8:15 PM')).toBeVisible()
+    await expect(infoSidebar.getByText('Uploaded')).toBeVisible()
 
     // Anonymous like increments and persists after reload
     const likeBtn = dialog.getByRole('button', { name: /Like photograph/i })
@@ -201,8 +207,8 @@ test.describe('Public photowall, sorting, lightbox, likes, and downloadable cont
     await page.reload()
     await expect(page.getByRole('button', { name: 'Liked (1)' })).toBeDisabled()
 
-    // Tag filter works
-    await page.getByRole('button', { name: /Nov 5, 2024/i }).click()
+    // Tag filter works via the Photo info sidebar
+    await page.getByRole('button', { name: 'Photo info' }).click()
     await page.getByRole('button', { name: '#japan' }).click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(page.locator('a.photowall-tile')).toHaveCount(2)
