@@ -154,12 +154,12 @@ describe('PhotoLightbox', () => {
       screen.getByText('Uploaded').closest('div')?.querySelector('time')
     ).toHaveAttribute('dateTime', '2026-01-01T00:00:00.000Z')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Close info sidebar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Close info' }))
     expect(
       screen.queryByRole('complementary', { name: 'Camera and photograph details' })
     ).toBeNull()
 
-    // Keyboard shortcut 'i' toggles the sidebar back open and closed
+    // Keyboard shortcut 'i' toggles the panel back open and closed
     fireEvent.keyDown(window, { key: 'i' })
     expect(
       screen.getByRole('complementary', { name: 'Camera and photograph details' })
@@ -168,6 +168,59 @@ describe('PhotoLightbox', () => {
     expect(
       screen.queryByRole('complementary', { name: 'Camera and photograph details' })
     ).toBeNull()
+  })
+
+  it('supports continuous zooming via the zoom slider, +/- buttons, reset readout, and hides zoom controls on videos', () => {
+    const onChangeIndex = vi.fn()
+    const { rerender } = render(
+      <PhotoLightbox
+        photos={photos}
+        index={0}
+        onChangeIndex={onChangeIndex}
+        onClose={vi.fn()}
+      />
+    )
+
+    const img = screen.getByAltText('Downloadable shot')
+    const slider = screen.getByRole('slider', { name: 'Zoom level' })
+    const zoomInBtn = screen.getByRole('button', { name: 'Zoom in' })
+    const zoomOutBtn = screen.getByRole('button', { name: 'Zoom out' })
+
+    expect(slider).toHaveValue('1')
+    expect(zoomOutBtn).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Zoom 100%' })).toBeDisabled()
+
+    // Scrub slider to 250%
+    fireEvent.change(slider, { target: { value: '2.5' } })
+    expect(slider).toHaveValue('2.5')
+    expect(img.style.transform).toContain('scale(2.5)')
+    expect(screen.getByRole('button', { name: 'Reset zoom (250%)' })).toBeEnabled()
+
+    // Arrow keys while focused on the slider do not navigate between photos
+    fireEvent.keyDown(slider, { key: 'ArrowRight' })
+    expect(onChangeIndex).not.toHaveBeenCalled()
+
+    // Step buttons adjust zoom by 0.25
+    fireEvent.click(zoomInBtn)
+    expect(slider).toHaveValue('2.75')
+    fireEvent.click(zoomOutBtn)
+    expect(slider).toHaveValue('2.5')
+
+    // Clicking the zoom percentage resets back to 100%
+    fireEvent.click(screen.getByRole('button', { name: 'Reset zoom (250%)' }))
+    expect(slider).toHaveValue('1')
+    expect(img.style.transform).toContain('scale(1)')
+
+    // Videos do not show image zoom controls
+    rerender(
+      <PhotoLightbox
+        photos={photos}
+        index={2}
+        onChangeIndex={onChangeIndex}
+        onClose={vi.fn()}
+      />
+    )
+    expect(screen.queryByRole('slider', { name: 'Zoom level' })).toBeNull()
   })
 
   it('omits Created and Updated rows when original file timestamps are absent while still showing Uploaded', () => {

@@ -61,39 +61,56 @@ interface PhotoLightboxProps {
   photoSharePath?: (photo: PublishedPhoto) => string
 }
 
-const ZOOM_SCALE = 2.25
+const MIN_ZOOM = 1
+const MAX_ZOOM = 4
+const DEFAULT_ZOOM_SCALE = 2.25
+const ZOOM_STEP = 0.25
+const ZOOM_SLIDER_STEP = 0.05
+
+function clampZoom(value: number): number {
+  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(value * 100) / 100))
+}
 
 function LightboxMedia({
   photo,
-  zoomed,
+  zoomScale,
+  scrubbingZoom,
+  normPan,
+  onPanChange,
   onToggleZoom,
   onSwipe,
   onContextMenu,
 }: {
   photo: PublishedPhoto
-  zoomed: boolean
+  zoomScale: number
+  scrubbingZoom: boolean
+  normPan: { x: number; y: number }
+  onPanChange: (next: { x: number; y: number }) => void
   onToggleZoom: () => void
   onSwipe: (dir: -1 | 1) => void
   onContextMenu: (x: number, y: number) => void
 }) {
   const isVideo = photo.kind === 'video'
   const isDownloadable = Boolean(photo.downloadable)
-  const [pan, setPan] = useState({ x: 0, y: 0 })
+  const zoomed = !isVideo && zoomScale > MIN_ZOOM
   const [panning, setPanning] = useState(false)
   const [videoError, setVideoError] = useState(false)
   const dragRef = useRef<{
     pointerId: number
     startX: number
     startY: number
-    originX: number
-    originY: number
+    originNormX: number
+    originNormY: number
     moved: boolean
   } | null>(null)
   const swipeRef = useRef<{ x: number; y: number } | null>(null)
 
   const blurUrl = useBlurhash(photo.blurhash, !isVideo)
 
-  const activePan = zoomed ? pan : { x: 0, y: 0 }
+  const scaleDelta = Math.max(0, zoomScale - MIN_ZOOM)
+  const activePan = zoomed
+    ? { x: normPan.x * scaleDelta, y: normPan.y * scaleDelta }
+    : { x: 0, y: 0 }
 
   if (isVideo) {
     return (
@@ -152,7 +169,6 @@ function LightboxMedia({
       }}
       onClick={(e) => {
         if (e.target === e.currentTarget && zoomed) {
-          setPan({ x: 0, y: 0 })
           onToggleZoom()
         }
       }}
@@ -163,7 +179,7 @@ function LightboxMedia({
         key={photo.id}
         src={getMediumUrl(photo)}
         srcSet={buildImageSrcSet(photo)}
-        sizes={zoomed ? `${Math.round(ZOOM_SCALE * 100)}vw` : '100vw'}
+        sizes={zoomed ? `${Math.round(zoomScale * 100)}vw` : '100vw'}
         width={photo.width}
         height={photo.height}
         alt={photo.alt || photo.caption || ''}
@@ -175,9 +191,12 @@ function LightboxMedia({
           backgroundSize: 'cover',
           backgroundPosition: 'center',
           transform: zoomed
-            ? `translate3d(${activePan.x}px, ${activePan.y}px, 0) scale(${ZOOM_SCALE})`
+            ? `translate3d(${activePan.x}px, ${activePan.y}px, 0) scale(${zoomScale})`
             : 'translate3d(0, 0, 0) scale(1)',
-          transition: panning ? 'none' : 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1)',
+          transition:
+            panning || scrubbingZoom
+              ? 'none'
+              : 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)',
           cursor: zoomed ? (panning ? 'grabbing' : 'grab') : 'zoom-in',
           touchAction: zoomed ? 'none' : 'pan-y',
         }}
@@ -195,8 +214,8 @@ function LightboxMedia({
             pointerId: e.pointerId,
             startX: e.clientX,
             startY: e.clientY,
-            originX: pan.x,
-            originY: pan.y,
+            originNormX: normPan.x,
+            originNormY: normPan.y,
             moved: false,
           }
           setPanning(true)
@@ -207,7 +226,11 @@ function LightboxMedia({
           const dx = e.clientX - drag.startX
           const dy = e.clientY - drag.startY
           if (Math.hypot(dx, dy) > 4) drag.moved = true
-          setPan({ x: drag.originX + dx, y: drag.originY + dy })
+          const divisor = Math.max(0.05, zoomScale - MIN_ZOOM)
+          onPanChange({
+            x: drag.originNormX + dx / divisor,
+            y: drag.originNormY + dy / divisor,
+          })
         }}
         onPointerUp={(e) => {
           const drag = dragRef.current
@@ -215,7 +238,6 @@ function LightboxMedia({
           dragRef.current = null
           setPanning(false)
           if (!drag.moved) {
-            setPan({ x: 0, y: 0 })
             onToggleZoom()
           }
         }}
@@ -225,7 +247,6 @@ function LightboxMedia({
         }}
         onClick={() => {
           if (!zoomed) {
-            setPan({ x: 0, y: 0 })
             onToggleZoom()
           }
         }}
@@ -249,7 +270,9 @@ export default function PhotoLightbox({
 }: PhotoLightboxProps) {
   const photo = photos[index]
   const [infoOpen, setInfoOpen] = useState(false)
-  const [zoomed, setZoomed] = useState(false)
+  const [zoomScale, setZoomScale] = useState(MIN_ZOOM)
+  const [scrubbingZoom, setScrubbingZoom] = useState(false)
+  const [normPan, setNormPan] = useState({ x: 0, y: 0 })
   const [contextMenu, setContextMenu] = useState<{
     photoId: string
     x: number
@@ -264,6 +287,9 @@ export default function PhotoLightbox({
   const hasNext = index < total - 1
   const isVideo = photo?.kind === 'video'
   const isDownloadable = Boolean(photo?.downloadable)
+  const zoomed = !isVideo && zoomScale > MIN_ZOOM
+  const zoomPercent = Math.round(zoomScale * 100)
+  const zoomProgress = ((zoomScale - MIN_ZOOM) / (MAX_ZOOM - MIN_ZOOM)) * 100
 
   const formattedDate = formatCaptureDate(photo?.capturedDate)
   const coordsLabel = formatCoordinates(photo?.coordinates)
@@ -304,9 +330,25 @@ export default function PhotoLightbox({
         photo.tags.length > 0)
   )
 
+  const updateZoom = useCallback((next: number) => {
+    const clamped = clampZoom(next)
+    setZoomScale(clamped)
+    if (clamped <= MIN_ZOOM) {
+      setNormPan({ x: 0, y: 0 })
+    }
+  }, [])
+
+  const toggleZoom = useCallback(() => {
+    setContextMenu(null)
+    setNormPan({ x: 0, y: 0 })
+    setZoomScale((z) => (z > MIN_ZOOM ? MIN_ZOOM : DEFAULT_ZOOM_SCALE))
+  }, [])
+
   const goPrev = useCallback(() => {
     if (index > 0) {
-      setZoomed(false)
+      setZoomScale(MIN_ZOOM)
+      setNormPan({ x: 0, y: 0 })
+      setScrubbingZoom(false)
       setContextMenu(null)
       onChangeIndex(index - 1)
     }
@@ -314,7 +356,9 @@ export default function PhotoLightbox({
 
   const goNext = useCallback(() => {
     if (index < photos.length - 1) {
-      setZoomed(false)
+      setZoomScale(MIN_ZOOM)
+      setNormPan({ x: 0, y: 0 })
+      setScrubbingZoom(false)
       setContextMenu(null)
       onChangeIndex(index + 1)
     }
@@ -336,7 +380,12 @@ export default function PhotoLightbox({
       if (e.key === 'Escape') {
         e.preventDefault()
         onClose()
-      } else if (e.key === 'ArrowLeft') {
+        return
+      }
+      if (e.target instanceof HTMLElement && e.target.tagName === 'INPUT') {
+        return
+      }
+      if (e.key === 'ArrowLeft') {
         e.preventDefault()
         goPrev()
       } else if (e.key === 'ArrowRight') {
@@ -346,19 +395,30 @@ export default function PhotoLightbox({
         e.preventDefault()
         setContextMenu(null)
         if (hasDetails) setInfoOpen((open) => !open)
-      } else if ((e.key === '+' || e.key === '=' || e.key === 'z') && !isVideo) {
+      } else if ((e.key === '+' || e.key === '=') && !isVideo) {
         e.preventDefault()
         setContextMenu(null)
-        setZoomed((z) => !z)
+        setZoomScale((z) => clampZoom(z + ZOOM_STEP))
+      } else if ((e.key === '-' || e.key === '_') && !isVideo) {
+        e.preventDefault()
+        setContextMenu(null)
+        setZoomScale((z) => {
+          const next = clampZoom(z - ZOOM_STEP)
+          if (next <= MIN_ZOOM) setNormPan({ x: 0, y: 0 })
+          return next
+        })
+      } else if ((e.key === 'z' || e.key === 'Z') && !isVideo) {
+        e.preventDefault()
+        toggleZoom()
       } else if (e.key === '0' && !isVideo) {
         e.preventDefault()
         setContextMenu(null)
-        setZoomed(false)
+        updateZoom(MIN_ZOOM)
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [goNext, goPrev, hasDetails, isVideo, onClose])
+  }, [goNext, goPrev, hasDetails, isVideo, onClose, toggleZoom, updateZoom])
 
   // Preload adjacent medium-size images for snappy stepping.
   useEffect(() => {
@@ -377,7 +437,7 @@ export default function PhotoLightbox({
 
   if (!photo) return null
 
-  const closeSidebar = () => {
+  const closeInfoPanel = () => {
     setInfoOpen(false)
     infoBtnRef.current?.focus({ preventScroll: true })
   }
@@ -392,7 +452,7 @@ export default function PhotoLightbox({
       {/* Main media viewport (shrinks alongside docked sidebar on lg+ screens) */}
       <div className="relative h-full min-w-0 flex-1 overflow-hidden">
         {/* Top toolbar */}
-        <div className="pointer-events-none absolute top-[max(16px,env(safe-area-inset-top))] right-[12px] left-[12px] z-20 flex items-center justify-between gap-[6px] sm:top-[20px] sm:right-[24px] sm:left-[24px] sm:gap-[8px]">
+        <div className="pointer-events-none absolute top-[max(16px,env(safe-area-inset-top))] right-[12px] left-[12px] z-20 flex items-center justify-between gap-[6px] select-none sm:top-[20px] sm:right-[24px] sm:left-[24px] sm:gap-[8px]">
           <button
             ref={closeBtnRef}
             type="button"
@@ -462,31 +522,6 @@ export default function PhotoLightbox({
                   aria-hidden="true"
                 />
               </a>
-            )}
-
-            {!isVideo && (
-              <button
-                type="button"
-                onClick={() => setZoomed((z) => !z)}
-                aria-pressed={zoomed}
-                aria-label={zoomed ? 'Zoom out' : 'Zoom in'}
-                title={zoomed ? 'Zoom out' : 'Zoom in'}
-                className={`photowall-glass-pill inline-flex h-[38px] w-[38px] items-center justify-center rounded-full transition-colors hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-white sm:h-[42px] sm:w-[42px] ${
-                  zoomed ? 'border-white/75 bg-white/25' : ''
-                }`}
-              >
-                {zoomed ? (
-                  <MagnifyingGlassMinusIcon
-                    className="h-[18px] w-[18px] sm:h-[19px] sm:w-[19px]"
-                    aria-hidden="true"
-                  />
-                ) : (
-                  <MagnifyingGlassPlusIcon
-                    className="h-[18px] w-[18px] sm:h-[19px] sm:w-[19px]"
-                    aria-hidden="true"
-                  />
-                )}
-              </button>
             )}
 
             {hasDetails && (
@@ -561,10 +596,12 @@ export default function PhotoLightbox({
         <LightboxMedia
           key={photo.id}
           photo={photo}
-          zoomed={zoomed && !isVideo}
+          zoomScale={isVideo ? MIN_ZOOM : zoomScale}
+          scrubbingZoom={scrubbingZoom}
+          normPan={normPan}
+          onPanChange={setNormPan}
           onToggleZoom={() => {
-            setContextMenu(null)
-            if (!isVideo) setZoomed((z) => !z)
+            if (!isVideo) toggleZoom()
           }}
           onSwipe={(dir) => {
             setContextMenu(null)
@@ -576,36 +613,114 @@ export default function PhotoLightbox({
           }}
         />
 
-        {/* Bottom caption */}
-        {photo.caption && (
+        {/* Bottom caption and image zoom slider */}
+        {isVideo ? (
+          photo.caption && (
+            <div
+              className={`pointer-events-none absolute right-0 bottom-[68px] left-0 z-10 px-[20px] transition-opacity duration-150 sm:px-[28px] ${
+                infoOpen ? 'max-lg:opacity-0' : ''
+              }`}
+            >
+              <p className="pointer-events-auto mx-auto max-h-[72px] max-w-[780px] overflow-y-auto text-center text-[15px] leading-relaxed font-medium tracking-tight text-neutral-100 drop-shadow">
+                {photo.caption}
+              </p>
+            </div>
+          )
+        ) : (
           <div
-            className={`pointer-events-none absolute right-0 left-0 z-10 px-[20px] sm:px-[28px] ${
-              isVideo
-                ? 'bottom-[68px]'
-                : 'bottom-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent pt-[36px] pb-[max(20px,env(safe-area-inset-bottom))]'
-            }`}
+            className={`pointer-events-none absolute right-0 bottom-0 left-0 z-20 flex flex-col items-center gap-[10px] px-[16px] pb-[max(16px,env(safe-area-inset-bottom))] transition-opacity duration-150 sm:px-[28px] sm:pb-[20px] ${
+              photo.caption
+                ? 'bg-gradient-to-t from-black/80 via-black/35 to-transparent pt-[36px]'
+                : ''
+            } ${infoOpen ? 'max-lg:opacity-0' : ''}`}
           >
-            <p className="pointer-events-auto mx-auto max-h-[72px] max-w-[780px] overflow-y-auto text-center text-[15px] leading-relaxed font-medium tracking-tight text-neutral-100 drop-shadow">
-              {photo.caption}
-            </p>
+            {photo.caption && (
+              <p className="pointer-events-auto mx-auto max-h-[72px] max-w-[780px] overflow-y-auto text-center text-[15px] leading-relaxed font-medium tracking-tight text-neutral-100 drop-shadow">
+                {photo.caption}
+              </p>
+            )}
+            <div
+              role="group"
+              aria-label="Zoom controls"
+              className="photowall-glass-pill pointer-events-auto inline-flex h-[36px] items-center gap-[4px] rounded-full px-[8px] select-none sm:h-[38px] sm:gap-[6px] sm:px-[10px]"
+            >
+              <button
+                type="button"
+                onClick={() => updateZoom(zoomScale - ZOOM_STEP)}
+                disabled={zoomScale <= MIN_ZOOM}
+                aria-label="Zoom out"
+                title="Zoom out (-)"
+                className="inline-flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full text-neutral-200 transition-colors hover:bg-white/15 hover:text-white focus-visible:outline-2 focus-visible:outline-white disabled:cursor-default disabled:opacity-35 disabled:hover:bg-transparent"
+              >
+                <MagnifyingGlassMinusIcon
+                  className="h-[15px] w-[15px]"
+                  aria-hidden="true"
+                />
+              </button>
+              <input
+                type="range"
+                min={MIN_ZOOM}
+                max={MAX_ZOOM}
+                step={ZOOM_SLIDER_STEP}
+                value={zoomScale}
+                aria-label="Zoom level"
+                aria-valuetext={`${zoomPercent}%`}
+                style={
+                  {
+                    '--zoom-progress': `${zoomProgress}%`,
+                  } as React.CSSProperties
+                }
+                onPointerDown={() => setScrubbingZoom(true)}
+                onPointerUp={() => setScrubbingZoom(false)}
+                onPointerCancel={() => setScrubbingZoom(false)}
+                onBlur={() => setScrubbingZoom(false)}
+                onChange={(e) => updateZoom(Number(e.target.value))}
+                className="photowall-zoom-slider h-[20px] w-[108px] sm:w-[132px]"
+              />
+              <button
+                type="button"
+                onClick={() => updateZoom(zoomScale + ZOOM_STEP)}
+                disabled={zoomScale >= MAX_ZOOM}
+                aria-label="Zoom in"
+                title="Zoom in (+)"
+                className="inline-flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full text-neutral-200 transition-colors hover:bg-white/15 hover:text-white focus-visible:outline-2 focus-visible:outline-white disabled:cursor-default disabled:opacity-35 disabled:hover:bg-transparent"
+              >
+                <MagnifyingGlassPlusIcon
+                  className="h-[15px] w-[15px]"
+                  aria-hidden="true"
+                />
+              </button>
+              <button
+                type="button"
+                onClick={() => updateZoom(MIN_ZOOM)}
+                disabled={!zoomed}
+                aria-label={
+                  zoomed ? `Reset zoom (${zoomPercent}%)` : `Zoom ${zoomPercent}%`
+                }
+                title={zoomed ? 'Reset zoom (0)' : 'Fit to screen'}
+                className="min-w-[40px] rounded-full px-[5px] py-[2px] text-center text-[11px] font-semibold tracking-tight text-neutral-100 tabular-nums transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white disabled:cursor-default disabled:text-neutral-300 disabled:hover:bg-transparent"
+              >
+                {zoomPercent}%
+              </button>
+            </div>
           </div>
         )}
       </div>
 
-      {/* Responsive EXIF & metadata sidebar */}
+      {/* Responsive EXIF & metadata panel: bottom glass popup on < lg, docked right sidebar on lg+ */}
       {hasDetails && infoOpen && (
         <>
           <div
             aria-hidden="true"
-            onClick={closeSidebar}
-            className="fixed inset-0 z-30 bg-black/55 backdrop-blur-[2px] lg:hidden"
+            onClick={closeInfoPanel}
+            className="fixed inset-0 z-30 bg-black/40 lg:hidden"
           />
           <aside
             id="photowall-exif-panel"
             aria-label="Camera and photograph details"
-            className="photowall-info-sidebar fixed inset-y-0 right-0 z-40 flex h-full w-[min(360px,100vw)] flex-col overflow-hidden font-sans text-xs leading-relaxed lg:static lg:z-20 lg:w-[348px] lg:max-w-none lg:shrink-0 xl:w-[376px]"
+            className="photowall-info-sidebar fixed inset-x-[12px] bottom-[max(12px,env(safe-area-inset-bottom))] z-40 mx-auto flex max-h-[min(70dvh,540px)] w-auto max-w-[420px] flex-col overflow-hidden font-sans text-xs leading-relaxed lg:static lg:inset-auto lg:z-20 lg:mx-0 lg:h-full lg:max-h-none lg:w-[348px] lg:max-w-none lg:shrink-0 xl:w-[376px]"
           >
-            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 px-[20px] pt-[max(16px,env(safe-area-inset-top))] pb-[14px] sm:pt-[20px]">
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/15 px-[18px] py-[12px] lg:border-white/10 lg:px-[20px] lg:pt-[20px] lg:pb-[14px]">
               <div className="min-w-0">
                 <h2 className="truncate text-[14px] font-semibold tracking-tight text-neutral-100">
                   {isVideo ? 'Video info' : 'Photo info'}
@@ -618,25 +733,25 @@ export default function PhotoLightbox({
               </div>
               <button
                 type="button"
-                onClick={closeSidebar}
-                aria-label="Close info sidebar"
+                onClick={closeInfoPanel}
+                aria-label="Close info"
                 title="Hide info (I)"
-                className="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full border border-white/12 bg-white/[0.05] text-neutral-300 transition-colors hover:bg-white/15 hover:text-white focus-visible:outline-2 focus-visible:outline-white"
+                className="inline-flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/[0.06] text-neutral-200 transition-colors hover:bg-white/15 hover:text-white focus-visible:outline-2 focus-visible:outline-white lg:h-[34px] lg:w-[34px] lg:border-white/12 lg:bg-white/[0.05] lg:text-neutral-300"
               >
-                <XMarkIcon className="h-[17px] w-[17px]" aria-hidden="true" />
+                <XMarkIcon className="h-[16px] w-[16px] lg:h-[17px] lg:w-[17px]" aria-hidden="true" />
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto overscroll-contain px-[20px] py-[18px] pb-[max(24px,env(safe-area-inset-bottom))]">
+            <div className="flex-1 overflow-y-auto overscroll-contain px-[18px] py-[14px] lg:px-[20px] lg:py-[18px] lg:pb-[max(24px,env(safe-area-inset-bottom))]">
               {hasPrimaryMeta && (
-                <dl className="space-y-[12px]">
+                <dl className="space-y-[10px] lg:space-y-[12px]">
                   {cameraName && (
-                    <div className="flex items-start gap-[12px]">
+                    <div className="flex items-start gap-[10px] lg:gap-[12px]">
                       <div
-                        className="mt-0.5 flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] border border-white/10 bg-white/[0.04] text-neutral-300"
+                        className="mt-0.5 flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-[8px] border border-white/12 bg-white/[0.05] text-neutral-300 lg:h-[30px] lg:w-[30px] lg:border-white/10 lg:bg-white/[0.04]"
                         aria-hidden="true"
                       >
-                        <CameraIcon className="h-[15px] w-[15px]" />
+                        <CameraIcon className="h-[14px] w-[14px] lg:h-[15px] lg:w-[15px]" />
                       </div>
                       <div className="min-w-0 flex-1">
                         <dt className="text-[10px] font-semibold tracking-wider text-neutral-400 uppercase">
@@ -649,12 +764,12 @@ export default function PhotoLightbox({
                     </div>
                   )}
                   {lensName && (
-                    <div className="flex items-start gap-[12px]">
+                    <div className="flex items-start gap-[10px] lg:gap-[12px]">
                       <div
-                        className="mt-0.5 flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] border border-white/10 bg-white/[0.04] text-neutral-300"
+                        className="mt-0.5 flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-[8px] border border-white/12 bg-white/[0.05] text-neutral-300 lg:h-[30px] lg:w-[30px] lg:border-white/10 lg:bg-white/[0.04]"
                         aria-hidden="true"
                       >
-                        <ViewfinderCircleIcon className="h-[15px] w-[15px]" />
+                        <ViewfinderCircleIcon className="h-[14px] w-[14px] lg:h-[15px] lg:w-[15px]" />
                       </div>
                       <div className="min-w-0 flex-1">
                         <dt className="text-[10px] font-semibold tracking-wider text-neutral-400 uppercase">
@@ -667,12 +782,12 @@ export default function PhotoLightbox({
                     </div>
                   )}
                   {photo.location && (
-                    <div className="flex items-start gap-[12px]">
+                    <div className="flex items-start gap-[10px] lg:gap-[12px]">
                       <div
-                        className="mt-0.5 flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] border border-white/10 bg-white/[0.04] text-neutral-300"
+                        className="mt-0.5 flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-[8px] border border-white/12 bg-white/[0.05] text-neutral-300 lg:h-[30px] lg:w-[30px] lg:border-white/10 lg:bg-white/[0.04]"
                         aria-hidden="true"
                       >
-                        <MapPinIcon className="h-[15px] w-[15px]" />
+                        <MapPinIcon className="h-[14px] w-[14px] lg:h-[15px] lg:w-[15px]" />
                       </div>
                       <div className="min-w-0 flex-1">
                         <dt className="text-[10px] font-semibold tracking-wider text-neutral-400 uppercase">
@@ -689,21 +804,21 @@ export default function PhotoLightbox({
 
               {detailFields.length > 0 && (
                 <dl
-                  className={`grid grid-cols-2 gap-[10px] ${
+                  className={`grid grid-cols-2 gap-[8px] lg:gap-[10px] ${
                     hasPrimaryMeta
-                      ? 'mt-[18px] border-t border-white/10 pt-[18px]'
+                      ? 'mt-[14px] border-t border-white/15 pt-[14px] lg:mt-[18px] lg:border-white/10 lg:pt-[18px]'
                       : ''
                   }`}
                 >
                   {detailFields.map((field) => (
                     <div
                       key={field.label}
-                      className="min-w-0 rounded-[10px] border border-white/[0.08] bg-white/[0.03] px-[12px] py-[10px]"
+                      className="min-w-0 rounded-[10px] border border-white/[0.1] bg-white/[0.04] px-[11px] py-[8px] lg:border-white/[0.08] lg:bg-white/[0.03] lg:px-[12px] lg:py-[10px]"
                     >
                       <dt className="text-[10px] font-semibold tracking-wider text-neutral-400 uppercase">
                         {field.label}
                       </dt>
-                      <dd className="mt-1 truncate text-[14px] font-semibold text-neutral-100 tabular-nums">
+                      <dd className="mt-0.5 truncate text-[13px] font-semibold text-neutral-100 tabular-nums lg:mt-1 lg:text-[14px]">
                         {field.value}
                       </dd>
                     </div>
@@ -715,7 +830,7 @@ export default function PhotoLightbox({
                 <div
                   className={
                     hasPrimaryMeta || detailFields.length > 0
-                      ? 'mt-[18px] border-t border-white/10 pt-[18px]'
+                      ? 'mt-[14px] border-t border-white/15 pt-[14px] lg:mt-[18px] lg:border-white/10 lg:pt-[18px]'
                       : ''
                   }
                 >
@@ -747,9 +862,9 @@ export default function PhotoLightbox({
 
               {hasDateInfo && (
                 <dl
-                  className={`space-y-[10px] ${
+                  className={`space-y-[8px] lg:space-y-[10px] ${
                     hasPrimaryMeta || detailFields.length > 0 || hasCoords
-                      ? 'mt-[18px] border-t border-white/10 pt-[18px]'
+                      ? 'mt-[14px] border-t border-white/15 pt-[14px] lg:mt-[18px] lg:border-white/10 lg:pt-[18px]'
                       : ''
                   }`}
                 >
@@ -828,11 +943,11 @@ export default function PhotoLightbox({
                     detailFields.length > 0 ||
                     hasCoords ||
                     hasDateInfo
-                      ? 'mt-[18px] border-t border-white/10 pt-[18px]'
+                      ? 'mt-[14px] border-t border-white/15 pt-[14px] lg:mt-[18px] lg:border-white/10 lg:pt-[18px]'
                       : ''
                   }
                 >
-                  <p className="mb-[10px] text-[10px] font-semibold tracking-wider text-neutral-400 uppercase">
+                  <p className="mb-[8px] text-[10px] font-semibold tracking-wider text-neutral-400 uppercase lg:mb-[10px]">
                     Tags
                   </p>
                   <div className="flex flex-wrap gap-[6px]" aria-label="Tags">
@@ -845,14 +960,14 @@ export default function PhotoLightbox({
                             setInfoOpen(false)
                             onSelectTag(tag)
                           }}
-                          className="rounded-full border border-white/15 bg-white/[0.05] px-[11px] py-[4px] font-sans text-[12px] font-medium text-neutral-100 transition-colors hover:border-sky-400/50 hover:bg-sky-400/15 focus-visible:outline-2 focus-visible:outline-white"
+                          className="rounded-full border border-white/20 bg-white/[0.06] px-[10px] py-[3px] font-sans text-[11px] font-medium text-neutral-100 transition-colors hover:border-sky-400/50 hover:bg-sky-400/15 focus-visible:outline-2 focus-visible:outline-white lg:border-white/15 lg:bg-white/[0.05] lg:px-[11px] lg:py-[4px] lg:text-[12px]"
                         >
                           #{tag}
                         </button>
                       ) : (
                         <span
                           key={tag}
-                          className="rounded-full border border-white/15 bg-white/[0.05] px-[11px] py-[4px] font-sans text-[12px] font-medium text-neutral-200"
+                          className="rounded-full border border-white/20 bg-white/[0.06] px-[10px] py-[3px] font-sans text-[11px] font-medium text-neutral-200 lg:border-white/15 lg:bg-white/[0.05] lg:px-[11px] lg:py-[4px] lg:text-[12px]"
                         >
                           #{tag}
                         </span>
@@ -874,8 +989,8 @@ export default function PhotoLightbox({
           y={contextMenu.y}
           surface="lightbox"
           sharePath={photoSharePath ? photoSharePath(photo) : undefined}
-          zoomed={zoomed && !isVideo}
-          onToggleZoom={!isVideo ? () => setZoomed((z) => !z) : undefined}
+          zoomed={zoomed}
+          onToggleZoom={!isVideo ? toggleZoom : undefined}
           infoOpen={infoOpen}
           onToggleInfo={hasDetails ? () => setInfoOpen((open) => !open) : undefined}
           onClose={closeContextMenu}
