@@ -85,7 +85,7 @@ export default function PhotoMiniMap({ lat, lng, label }: PhotoMiniMapProps) {
 
   return (
     <div
-      className="xplore-map-dark photowall-minimap relative mt-[10px] h-[132px] w-full overflow-hidden rounded-[12px] border border-white/15 bg-neutral-950"
+      className="xplore-map-dark photowall-minimap relative mt-[10px] h-[156px] w-full overflow-hidden rounded-[12px] border border-white/12 bg-neutral-950"
       aria-label={
         label
           ? `Approximate map preview near ${label}`
